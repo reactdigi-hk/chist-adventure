@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-font-size="large">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>中史大冒險｜春秋戰國至兩漢・遊戲化溫習系統</title>
-  <meta name="description" content="涵蓋百家爭鳴、春秋戰國人物、秦朝統一與統治、楚漢相爭、漢武帝文治武功及東漢興衰的遊戲化中史學習計劃、錯題重溫與雲端同步系統。" />
+  <meta name="description" content="涵蓋百家爭鳴、春秋戰國人物、秦朝統一與統治、楚漢相爭、漢武帝文治武功及東漢興衰的遊戲化中史學習計劃、真人語音朗讀、專注計時器、錯題重溫與雲端同步系統。" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
     <div class="container header-inner">
       <div class="header-top">
         <div class="brand">
-          <div class="brand-seal" aria-hidden="true">史</div>
+          <button id="hud-avatar-btn" onclick="openToolsModal('companion')" class="brand-seal" title="切換學習小夥伴頭像">🦉</button>
           <div>
             <h1 class="brand-title">中史大冒險｜春秋戰國至兩漢</h1>
             <div class="brand-meta">
@@ -20,12 +20,27 @@
               <span>•</span>
               <span id="hud-xp" class="tabular">0 XP</span>
               <span>•</span>
+              <span id="hud-streak" class="tabular font-bold text-warning">🔥 連續 1 日</span>
+              <span>•</span>
               <span id="hud-stars" class="tabular">★ 0 / 18</span>
             </div>
           </div>
         </div>
 
         <div class="hud-actions">
+          <!-- 三段字體大小選擇 -->
+          <div class="font-switcher" role="group" aria-label="字體大小選擇">
+            <button data-size="normal" onclick="setFontSize('normal')" class="font-btn" title="標準字體">標準</button>
+            <button data-size="large" onclick="setFontSize('large')" class="font-btn active" title="大字體（推薦）">大字</button>
+            <button data-size="xlarge" onclick="setFontSize('xlarge')" class="font-btn" title="特大字體">特大</button>
+          </div>
+
+          <button id="btn-timer-open" onclick="openToolsModal('timer')" class="btn btn-sm btn-subtle" title="專注計時器與語音設定">
+            ⏱️ 計時器
+          </button>
+          <button id="btn-remind-open" onclick="openToolsModal('reminder')" class="btn btn-sm btn-subtle" title="設定回來重溫提醒">
+            🔔 提醒
+          </button>
           <button id="btn-cloud-sync" onclick="openCloudModal()" class="btn btn-sm btn-subtle" title="登入學習代號，跨裝置雲端同步進度">
             ☁️ 登入同步
           </button>
@@ -33,7 +48,6 @@
             <span>錯題</span>
             <span id="hud-wrong-count" class="count-pill">0</span>
           </button>
-          <button id="btn-sound-toggle" onclick="toggleSound()" class="btn btn-sm btn-subtle" title="開關音效">🔊</button>
           <button id="btn-theme-toggle" onclick="toggleTheme()" class="btn btn-sm btn-subtle" title="切換日間／夜間模式">🌙</button>
         </div>
       </div>
@@ -53,6 +67,21 @@
         <button data-tab="games" onclick="switchTab('games')" class="nav-tab">🧩 記憶小遊戲</button>
         <button data-tab="mistakes" onclick="switchTab('mistakes')" class="nav-tab">🏥 錯題重溫</button>
       </nav>
+    </div>
+
+    <!-- 專注計時器懸浮條（計時進行中或暫停時跨頁顯示） -->
+    <div id="timer-strip" class="timer-strip" style="display:none;">
+      <div class="container timer-strip-inner">
+        <div class="row-wrap">
+          <span class="font-bold">⏱️ 專注溫習計時：</span>
+          <span id="timer-strip-clock" class="timer-clock">15:00</span>
+          <span id="timer-strip-status" class="text-xs text-muted">專注中・加油！</span>
+        </div>
+        <div class="row-wrap">
+          <button id="timer-strip-toggle" onclick="toggleFocusTimer()" class="btn btn-sm btn-primary">暫停</button>
+          <button onclick="stopFocusTimer()" class="btn btn-sm btn-subtle">結束</button>
+        </div>
+      </div>
     </div>
   </header>
 

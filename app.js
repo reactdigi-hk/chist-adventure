@@ -1,28 +1,94 @@
-// 中史大冒險 — 互動遊戲引擎 ＋ Supabase 雲端同步客戶端
+// 中史大冒險 — 互動遊戲引擎 ＋ 語音朗讀 ＋ 專注計時器 ＋ 重溫提醒 ＋ 正向教育 ＋ Supabase 雲端同步
 
 const STORAGE_KEY = 'chist_adventure_v2';
 const CLOUD_CREDS_KEY = 'chist_cloud_profile_v1';
 const THEME_KEY = 'chist_theme_v1';
+const FONT_SIZE_KEY = 'chist_font_size_v1';
+const SPEECH_PREFS_KEY = 'chist_speech_prefs_v1';
+
+const AVATARS = [
+  { id: 'owl', icon: '🦉', name: '博學貓頭鷹', cheer: '慢慢讀、聽多兩次，知識就會自動印入腦海！' },
+  { id: 'panda', icon: '🐼', name: '專注小熊貓', cheer: '每日專注 15 分鐘，輕鬆又冇壓力，你一定做到！' },
+  { id: 'dragon', icon: '🐲', name: '歷史小神龍', cheer: '每一條錯題都係升級經驗值，越練越強！' },
+  { id: 'hero', icon: '🥷', name: '俠義小劍客', cheer: '用口訣配閃卡，一齊闖破春秋戰國到兩漢六大關！' },
+  { id: 'scholar', icon: '🧑‍🎓', name: '未來小狀元', cheer: '你今日肯打開溫習，已經贏過尋日嘅自己啦！' }
+];
+
+const PRAISE_CORRECT = [
+  '好叻呀！你的大腦成功把這條重點牢牢記住了！🌟',
+  '思路好清晰！繼續保持這份專注力！✨',
+  '太棒了！你又向「中史狀元」邁進一大步！🏆',
+  '精準命中！記憶口訣發揮威力啦！💡',
+  '答得漂亮！每一次答對都在強化長期記憶！🚀'
+];
+
+const PRAISE_GROWTH_WRONG = [
+  '太好了！提早發現一個考試陷阱，現在記住就唔會喺真正考試扣分啦！💡',
+  '唔緊要！答錯反而記得更深，大腦正在幫你加固這條記憶路徑！💪',
+  '每個狀元都係從錯題練出嚟嘅！已自動收入診療室，下次一定滿分！🌱',
+  '好發現！看一遍解析再按「🔊 聽解析」，很快就會完全記熟！🎧'
+];
+
+const DAILY_QUOTES = [
+  '「每日溫 15 分鐘，比考前通宵溫 3 小時記得更實、更輕鬆！」',
+  '「答錯唔代表唔識，而係大腦話你知：『呢度加多一次記號就掂啦！』」',
+  '「邊睇邊聽語音朗讀，視覺＋聽覺雙重記憶，效率倍增！」',
+  '「唔使一次記晒全部，今日只要比尋日多記熟 3 個重點就係大勝利！」',
+  '「重複就係記憶之母，用閃卡同錯題診療室，越溫越順手！」'
+];
+
+function getTodayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 const defaultState = () => ({
   xp: 0,
   soundOn: true,
+  avatarId: 'owl',
   checkedDays: {},
   guidedDone: {},
   stageStars: {},
   stageBest: {},
+  stageLastStudied: {},      // { 1: timestamp, ... } for forgetting-curve reminders
   flashStatus: {},
   wrongBank: {},
   gamesWon: {},
   maxCombo: 0,
   bossBest: 0,
-  badges: {}
+  badges: {},
+  streakDays: 1,
+  lastVisitDate: getTodayStr(),
+  totalFocusMins: 0,
+  daily: {
+    date: getTodayStr(),
+    guidedOrAudio: 0,
+    cardsOrRight: 0,
+    focusMins: 0,
+    healedToday: 0,
+    chestClaimed: false
+  },
+  reminderTime: '20:00'
 });
 
 let state = loadState();
-let cloudCreds = loadCloudCreds(); // { code, displayName, pin } | null
+let cloudCreds = loadCloudCreds();
 let cloudStatus = { checked: false, enabled: false, syncing: false, lastSyncedAt: null, error: null };
 let syncTimer = null;
+
+let fontSize = loadFontSize();
+let speechPrefs = loadSpeechPrefs(); // { lang: 'zh-HK', rate: 0.95, autoRead: false }
+let isSpeaking = false;
+
+// Focus Timer transient state
+let timerState = {
+  active: false,
+  running: false,
+  totalSec: 15 * 60,
+  remainingSec: 15 * 60,
+  intervalId: null,
+  elapsedSec: 0
+};
 
 let currentTab = 'map';
 let guideStageId = 1;
@@ -41,23 +107,79 @@ let gameView = 'menu';
 let matchSession = null;
 let timelineSession = null;
 
-let cloudModalOpen = false;
+// Modals: null | 'cloud' | 'tools'
+let activeModal = null;
 let cloudModalTab = 'account'; // 'account' | 'leaderboard'
+let toolsModalTab = 'timer';   // 'timer' | 'speech' | 'reminder' | 'companion'
 let leaderboardCache = null;
 let leaderboardLoading = false;
 
 // =========================================================================
-// 1. PERSISTENCE, THEME & AUDIO
+// 1. PERSISTENCE, STREAK, FONT SIZE, THEME & AUDIO
 // =========================================================================
+
+function ensureDailyAndStreak(st) {
+  const today = getTodayStr();
+  if (!st.daily || st.daily.date !== today) {
+    st.daily = { date: today, guidedOrAudio: 0, cardsOrRight: 0, focusMins: 0, healedToday: 0, chestClaimed: false };
+  }
+  if (!st.stageLastStudied) st.stageLastStudied = {};
+  if (!st.avatarId) st.avatarId = 'owl';
+  if (!st.reminderTime) st.reminderTime = '20:00';
+
+  if (st.lastVisitDate && st.lastVisitDate !== today) {
+    const prev = new Date(st.lastVisitDate + 'T00:00:00');
+    const now = new Date(today + 'T00:00:00');
+    const diffDays = Math.round((now - prev) / 86400000);
+    if (diffDays === 1) st.streakDays = (st.streakDays || 1) + 1;
+    else if (diffDays > 1) st.streakDays = 1;
+    st.lastVisitDate = today;
+  } else if (!st.lastVisitDate) {
+    st.lastVisitDate = today;
+    st.streakDays = st.streakDays || 1;
+  }
+  return st;
+}
 
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaultState();
-    return { ...defaultState(), ...JSON.parse(raw) };
+    if (!raw) return ensureDailyAndStreak(defaultState());
+    return ensureDailyAndStreak({ ...defaultState(), ...JSON.parse(raw) });
   } catch (e) {
-    return defaultState();
+    return ensureDailyAndStreak(defaultState());
   }
+}
+
+function loadFontSize() {
+  try {
+    const v = localStorage.getItem(FONT_SIZE_KEY);
+    return (v === 'normal' || v === 'large' || v === 'xlarge') ? v : 'large';
+  } catch (e) {
+    return 'large';
+  }
+}
+
+function setFontSize(size) {
+  fontSize = size;
+  document.documentElement.setAttribute('data-font-size', size);
+  try { localStorage.setItem(FONT_SIZE_KEY, size); } catch (e) {}
+  updateHud();
+  const label = size === 'xlarge' ? '特大字體' : size === 'large' ? '大字體' : '標準字體';
+  showToast(`已切換至「${label}」`, 'primary');
+}
+
+function loadSpeechPrefs() {
+  try {
+    const raw = localStorage.getItem(SPEECH_PREFS_KEY);
+    return raw ? { lang: 'zh-HK', rate: 0.95, autoRead: false, ...JSON.parse(raw) } : { lang: 'zh-HK', rate: 0.95, autoRead: false };
+  } catch (e) {
+    return { lang: 'zh-HK', rate: 0.95, autoRead: false };
+  }
+}
+
+function saveSpeechPrefs() {
+  try { localStorage.setItem(SPEECH_PREFS_KEY, JSON.stringify(speechPrefs)); } catch (e) {}
 }
 
 function loadCloudCreds() {
@@ -78,6 +200,7 @@ function saveCloudCreds(creds) {
 }
 
 function saveState(skipCloudSync = false) {
+  ensureDailyAndStreak(state);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (e) {}
@@ -89,6 +212,7 @@ function saveState(skipCloudSync = false) {
 }
 
 function initTheme() {
+  document.documentElement.setAttribute('data-font-size', fontSize);
   try {
     const saved = localStorage.getItem(THEME_KEY);
     if (saved === 'dark') document.documentElement.classList.add('dark');
@@ -149,10 +273,375 @@ function toggleSound() {
   state.soundOn = !state.soundOn;
   saveState();
   if (state.soundOn) playTone('good');
+  if (activeModal === 'tools') renderModal();
+}
+
+function launchConfetti() {
+  const colors = ['#f59e0b', '#16a34a', '#dc2626', '#2563eb', '#eab308'];
+  for (let i = 0; i < 24; i++) {
+    const piece = document.createElement('div');
+    piece.className = 'confetti-piece';
+    piece.style.left = `${Math.random() * 96 + 2}vw`;
+    piece.style.background = colors[i % colors.length];
+    piece.style.animationDelay = `${Math.random() * 0.35}s`;
+    document.body.appendChild(piece);
+    setTimeout(() => piece.remove(), 2200);
+  }
 }
 
 // =========================================================================
-// 2. CLOUD SYNC (VERCEL SERVERLESS API -> SUPABASE FREE TIER)
+// 2. WEB SPEECH API — 真人語音朗讀（廣東話 / 普通話 ＋ 語速控制）
+// =========================================================================
+
+function cleanForSpeech(raw) {
+  return String(raw || '')
+    .replace(/\{\{([^}]+)\}\}/g, '$1')
+    .replace(/[【】「」『』《》①②③④⑤⑥💡⚠️⚡✅❌🔥🌟🏆👑🧭🃏⚔️🧩🏥]/g, '，')
+    .replace(/→/g, '，接著')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function pickBestVoice(targetLang) {
+  if (!('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  if (!voices.length) return null;
+  const exact = voices.find(v => v.lang && v.lang.toLowerCase().replace('_', '-') === targetLang.toLowerCase());
+  if (exact) return exact;
+  if (targetLang === 'zh-HK') {
+    return voices.find(v => /cantonese|zh-hk|zh_hk|yue/i.test(`${v.name} ${v.lang}`)) ||
+           voices.find(v => /^zh/i.test(v.lang)) || null;
+  }
+  return voices.find(v => /zh-tw|zh-cn|mandarin|putonghua/i.test(`${v.name} ${v.lang}`)) ||
+         voices.find(v => /^zh/i.test(v.lang)) || null;
+}
+
+function stopSpeech() {
+  try {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  } catch (e) {}
+  isSpeaking = false;
+}
+
+function speakText(rawText) {
+  if (!('speechSynthesis' in window)) {
+    showToast('你的瀏覽器暫不支援語音朗讀，建議使用 Safari / Chrome', 'error');
+    return;
+  }
+  const text = cleanForSpeech(rawText);
+  if (!text) return;
+  stopSpeech();
+
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = speechPrefs.lang;
+  utter.rate = speechPrefs.rate;
+  const voice = pickBestVoice(speechPrefs.lang);
+  if (voice) utter.voice = voice;
+
+  isSpeaking = true;
+  utter.onend = () => { isSpeaking = false; };
+  utter.onerror = () => { isSpeaking = false; };
+
+  try {
+    window.speechSynthesis.speak(utter);
+    state.daily.guidedOrAudio = (state.daily.guidedOrAudio || 0) + 1;
+    saveState();
+  } catch (e) {
+    isSpeaking = false;
+  }
+}
+
+function speakGuidePoint(stageId, stepIdx, pointIdx) {
+  const stage = STAGES.find(s => s.id === stageId);
+  const step = stage && stage.steps[stepIdx];
+  if (!step) return;
+  if (pointIdx === 'all') {
+    const full = `${stage.title}。${step.title}。記憶口訣：${step.mnemonic}。` +
+      step.points.join('。') + `。考試重點提醒：${step.trap}`;
+    speakText(full);
+    showToast('🔊 正在朗讀本步完整要點與口訣（點擊「⏹️ 停止」可暫停）', 'primary');
+  } else if (pointIdx === 'mnemonic') {
+    speakText(`記憶口訣：${step.mnemonic}`);
+  } else if (pointIdx === 'trap') {
+    speakText(`考試重點提醒：${step.trap}`);
+  } else if (pointIdx === 'explain') {
+    speakText(`解析：${step.check.explain}`);
+  } else if (pointIdx === 'check') {
+    speakText(step.check.q + '。選項：' + step.check.options.map((o, i) => `${['A','B','C','D'][i]}，${o}`).join('；'));
+  } else {
+    speakText(step.points[pointIdx]);
+  }
+}
+
+function speakFlashcard(side) {
+  const card = fcQueue[fcIdx];
+  if (!card) return;
+  if (side === 'front') speakText(`${card.front}。提示：${card.hint}`);
+  else speakText(`標準要點答案：${card.back}。記憶提示：${card.hint}`);
+}
+
+function speakCurrentQuiz(part) {
+  if (!quizSession) return;
+  const q = quizSession.questions[quizSession.idx];
+  if (!q) return;
+  if (part === 'q') {
+    const opts = q.shuffledOptions.map((o, i) => `${['A','B','C','D'][i]}，${o}`).join('；');
+    speakText(`${q.q}。選項：${opts}`);
+  } else {
+    speakText(`正確答案是：${q.shuffledOptions[q.correctIdx]}。解析：${q.explain}。記憶提示：${q.tip}`);
+  }
+}
+
+function speakMistake(qid) {
+  const q = findQuestionById(qid);
+  if (!q) return;
+  speakText(`題目：${q.q}。正確答案：${q.options[q.answer]}。解析：${q.explain}。記憶提示：${q.tip}`);
+}
+
+function setSpeechLang(lang) {
+  speechPrefs.lang = lang;
+  saveSpeechPrefs();
+  renderModal();
+  speakText(lang === 'zh-HK' ? '你好！依家會用廣東話陪你溫習中史，加油！' : '你好！現在會用普通話陪你溫習中史，加油！');
+}
+
+function setSpeechRate(rate) {
+  speechPrefs.rate = Number(rate);
+  saveSpeechPrefs();
+  renderModal();
+}
+
+function toggleAutoRead() {
+  speechPrefs.autoRead = !speechPrefs.autoRead;
+  saveSpeechPrefs();
+  renderModal();
+}
+
+// =========================================================================
+// 3. FOCUS STUDY TIMER (專注溫習計時器)
+// =========================================================================
+
+function formatClock(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function updateTimerStrip() {
+  const strip = document.getElementById('timer-strip');
+  const clockEl = document.getElementById('timer-strip-clock');
+  const statusEl = document.getElementById('timer-strip-status');
+  const toggleBtn = document.getElementById('timer-strip-toggle');
+  const openBtn = document.getElementById('btn-timer-open');
+
+  if (!timerState.active) {
+    if (strip) strip.style.display = 'none';
+    if (openBtn) {
+      openBtn.textContent = '⏱️ 計時器';
+      openBtn.className = 'btn btn-sm btn-subtle';
+    }
+    return;
+  }
+  if (strip) strip.style.display = 'block';
+  if (clockEl) clockEl.textContent = formatClock(timerState.remainingSec);
+  if (statusEl) statusEl.textContent = timerState.running ? '專注中・做得好！' : '已暫停（準備好可繼續）';
+  if (toggleBtn) toggleBtn.textContent = timerState.running ? '暫停' : '繼續';
+  if (openBtn) {
+    openBtn.textContent = `⏱️ ${formatClock(timerState.remainingSec)}`;
+    openBtn.className = 'btn btn-sm btn-warning';
+  }
+}
+
+function startFocusTimer(minutes) {
+  stopFocusTimer(true);
+  timerState.active = true;
+  timerState.running = true;
+  timerState.totalSec = minutes * 60;
+  timerState.remainingSec = minutes * 60;
+  timerState.elapsedSec = 0;
+
+  timerState.intervalId = setInterval(() => {
+    if (!timerState.running) return;
+    timerState.remainingSec--;
+    timerState.elapsedSec++;
+
+    // Record every full focused minute
+    if (timerState.elapsedSec % 60 === 0) {
+      state.totalFocusMins = (state.totalFocusMins || 0) + 1;
+      state.daily.focusMins = (state.daily.focusMins || 0) + 1;
+      saveState();
+    }
+
+    if (timerState.remainingSec <= 0) {
+      const doneMins = Math.round(timerState.totalSec / 60);
+      stopFocusTimer(true);
+      const rewardXp = doneMins >= 25 ? 60 : doneMins >= 20 ? 50 : doneMins >= 15 ? 35 : doneMins >= 10 ? 25 : 15;
+      playTone('win');
+      launchConfetti();
+      addXp(rewardXp, `專注溫習完成 ${doneMins} 分鐘！太棒了！`);
+      showToast(`🎉 你剛剛專注溫習了 ${doneMins} 分鐘！休息一下喝口水吧！`, 'success');
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try { new Notification('🎉 中史大冒險：專注目標達成！', { body: `太棒了！你專注了 ${doneMins} 分鐘，獲得 +${rewardXp} XP！` }); } catch (e) {}
+      }
+      render();
+      return;
+    }
+    updateTimerStrip();
+  }, 1000);
+
+  playTone('good');
+  closeAllModals();
+  updateTimerStrip();
+  showToast(`⏱️ 已啟動 ${minutes} 分鐘專注計時！全心投入，完成即獎 XP！`, 'primary');
+}
+
+function toggleFocusTimer() {
+  if (!timerState.active) return;
+  timerState.running = !timerState.running;
+  updateTimerStrip();
+}
+
+function stopFocusTimer(silent = false) {
+  if (timerState.intervalId) clearInterval(timerState.intervalId);
+  timerState.intervalId = null;
+  timerState.active = false;
+  timerState.running = false;
+  updateTimerStrip();
+  if (!silent) showToast('已結束今次專注計時，剛才的專注分鐘已為你保留！', 'primary');
+}
+
+// =========================================================================
+// 4. REMINDERS (遺忘曲線重溫偵測 + .ics 日曆提醒 + 家長正向召喚短訊)
+// =========================================================================
+
+function getDueReviewStages() {
+  const now = Date.now();
+  const due = [];
+  for (const s of STAGES) {
+    const last = state.stageLastStudied[s.id];
+    const stars = state.stageStars[s.id] || 0;
+    if (!last) continue;
+    const hours = (now - last) / 3600000;
+    if ((stars < 3 && hours >= 20) || hours >= 72) {
+      due.push({ stage: s, daysAgo: Math.max(1, Math.round(hours / 24)) });
+    }
+  }
+  return due;
+}
+
+function setReminderTime(val) {
+  state.reminderTime = val || '20:00';
+  saveState();
+  if (activeModal === 'tools') renderModal();
+}
+
+function downloadIcsReminder() {
+  const [hh, mm] = (state.reminderTime || '20:00').split(':').map(n => parseInt(n, 10) || 0);
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
+  if (start <= now) start.setDate(start.getDate() + 1);
+  const end = new Date(start.getTime() + 15 * 60000);
+
+  const fmt = (d) =>
+    `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}00`;
+
+  const shareUrl = getShareUrl();
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Chist Adventure//Study Reminder//ZH',
+    'BEGIN:VEVENT',
+    `UID:chist-adventure-daily-${Date.now()}@vercel.app`,
+    `DTSTAMP:${fmt(new Date())}Z`,
+    `DTSTART:${fmt(start)}`,
+    `DTEND:${fmt(end)}`,
+    'RRULE:FREQ=DAILY;COUNT=30',
+    'SUMMARY:📚 中史大冒險：每日 15 分鐘輕鬆闖關',
+    `DESCRIPTION:今日只需要專注 15 分鐘，聽聽口訣、清一清錯題就可以升級賺 XP 啦！打開連結：${shareUrl}`,
+    `URL:${shareUrl}`,
+    'BEGIN:VALARM',
+    'TRIGGER:-PT5M',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:5 分鐘後開始今日 15 分鐘中史闖關，加油！',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR'
+  ].join('\r\n');
+
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '中史大冒險_每日溫習提醒.ics';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  }, 500);
+  playTone('good');
+  showToast('📅 已下載每日日曆提醒檔！打開即可加入 iPhone / iPad / Google 日曆', 'success');
+}
+
+function requestBrowserNotification() {
+  if (!('Notification' in window)) {
+    showToast('此瀏覽器不支援網頁推送，建議使用上方的「一鍵加入手機日曆 (.ics)」最穩定！', 'error');
+    return;
+  }
+  Notification.requestPermission().then(perm => {
+    if (perm === 'granted') {
+      new Notification('📚 中史大冒險提醒已開啟！', { body: '專注計時完成時會自動通知你領取 XP 獎勵！' });
+      showToast('🔔 已開啟瀏覽器提醒通知！', 'success');
+    } else {
+      showToast('未允許瀏覽器通知，可使用上方「加入日曆提醒」功能', 'error');
+    }
+  });
+}
+
+function getShareUrl() {
+  const base = `${window.location.origin}${window.location.pathname}`;
+  return cloudCreds && cloudCreds.code ? `${base}?code=${encodeURIComponent(cloudCreds.code)}` : base;
+}
+
+function copyParentReminderMsg() {
+  const rk = getRankInfo(state.xp).rank;
+  const wrongCnt = getActiveWrongIds().length;
+  const url = getShareUrl();
+  const msg = `🌟 中史大冒險今日小挑戰！\n你已經係「${rk.badge} ${rk.name}」（累積 ${state.xp} XP，連續第 ${state.streakDays} 日 🔥）啦！\n今日只需開計時器專注 15 分鐘${wrongCnt > 0 ? `，順便修復 ${wrongCnt} 條錯題` : '，聽下口訣同做幾張閃卡'}，就可以領今日堅持寶箱 +50 XP！加油 💪\n👉 ${url}`;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(msg).then(() => showToast('💬 已複製正向鼓勵短訊！可直接貼去 WhatsApp 給小朋友', 'success'));
+  } else {
+    prompt('請複製以下正向鼓勵短訊：', msg);
+  }
+}
+
+function selectAvatar(id) {
+  state.avatarId = id;
+  playTone('good');
+  saveState();
+  render();
+  if (activeModal === 'tools') renderModal();
+  const av = AVATARS.find(a => a.id === id);
+  if (av) showToast(`${av.icon} 「${av.name}」加入陪你溫習！`, 'success');
+}
+
+function claimDailyChest() {
+  if (state.daily.chestClaimed) return;
+  const q1 = (state.daily.guidedOrAudio || 0) >= 1;
+  const q2 = (state.daily.cardsOrRight || 0) >= 5;
+  const q3 = (state.daily.focusMins || 0) >= 5 || (state.daily.healedToday || 0) >= 1;
+  if (!(q1 && q2 && q3)) {
+    showToast('先完成今日 3 個輕鬆小任務，就可以打開寶箱啦！', 'primary');
+    return;
+  }
+  state.daily.chestClaimed = true;
+  playTone('win');
+  launchConfetti();
+  addXp(50, '開啟今日堅持寶箱！超有毅力！');
+  render();
+}
+
+// =========================================================================
+// 5. CLOUD SYNC (VERCEL SERVERLESS API -> SUPABASE FREE TIER)
 // =========================================================================
 
 async function initCloud() {
@@ -167,7 +656,6 @@ async function initCloud() {
   }
   cloudStatus.checked = true;
 
-  // Auto-load ?code=xxx share link if present
   const params = new URLSearchParams(window.location.search);
   const urlCode = (params.get('code') || '').trim();
   if (urlCode && cloudStatus.enabled) {
@@ -181,9 +669,7 @@ async function initCloud() {
 
 function scheduleCloudSync() {
   if (syncTimer) clearTimeout(syncTimer);
-  syncTimer = setTimeout(() => {
-    pushCloudProfile(true);
-  }, 1100);
+  syncTimer = setTimeout(() => { pushCloudProfile(true); }, 1100);
 }
 
 async function pullCloudProfile(code, pin = '', silent = false) {
@@ -201,7 +687,7 @@ async function pullCloudProfile(code, pin = '', silent = false) {
       return { ok: false, data };
     }
     if (data.found && data.profile) {
-      state = { ...defaultState(), ...(data.profile.state || {}) };
+      state = ensureDailyAndStreak({ ...defaultState(), ...(data.profile.state || {}) });
       saveCloudCreds({
         code: data.profile.code,
         displayName: data.profile.displayName || data.profile.code,
@@ -257,24 +743,19 @@ async function pushCloudProfile(silent = false) {
   } finally {
     cloudStatus.syncing = false;
     updateHud();
-    if (cloudModalOpen) renderModal();
+    if (activeModal === 'cloud') renderModal();
   }
 }
 
 async function connectCloudProfile(rawCode, rawName, rawPin, silent = false) {
   const code = String(rawCode || '').trim().toLowerCase().replace(/\s+/g, '-');
-  if (!code) {
-    showToast('請輸入學習代號（例如：ming 或 小明）', 'error');
-    return;
-  }
+  if (!code) { showToast('請輸入學習代號（例如：ming 或 小明）', 'error'); return; }
   const displayName = String(rawName || code).trim() || code;
   const pin = String(rawPin || '').trim();
 
   const pullRes = await pullCloudProfile(code, pin, true);
   if (!pullRes.ok) {
-    if (pullRes.data && pullRes.data.requiresPin && silent) {
-      openCloudModal();
-    }
+    if (pullRes.data && pullRes.data.requiresPin && silent) openCloudModal();
     if (!silent) showToast((pullRes.data && pullRes.data.message) || '雲端登入失敗', 'error');
     return;
   }
@@ -283,12 +764,10 @@ async function connectCloudProfile(rawCode, rawName, rawPin, silent = false) {
   } else {
     saveCloudCreds({ code, displayName, pin });
     const pushed = await pushCloudProfile(true);
-    if (pushed && !silent) {
-      showToast(`☁️ 已為「${displayName}」建立雲端學習檔案！`, 'success');
-    }
+    if (pushed && !silent) showToast(`☁️ 已為「${displayName}」建立雲端學習檔案！`, 'success');
   }
   updateHud();
-  if (cloudModalOpen) renderModal();
+  if (activeModal === 'cloud') renderModal();
 }
 
 async function fetchLeaderboard() {
@@ -307,29 +786,20 @@ async function fetchLeaderboard() {
   }
 }
 
-function openCloudModal() {
-  cloudModalOpen = true;
-  cloudModalTab = 'account';
-  renderModal();
-}
-
-function closeCloudModal() {
-  cloudModalOpen = false;
-  renderModal();
-}
-
-function switchCloudModalTab(tab) {
-  cloudModalTab = tab;
-  if (tab === 'leaderboard') fetchLeaderboard();
-  else renderModal();
-}
+function openCloudModal() { activeModal = 'cloud'; cloudModalTab = 'account'; renderModal(); }
+function openToolsModal(tab = 'timer') { activeModal = 'tools'; toolsModalTab = tab; renderModal(); }
+function closeAllModals() { activeModal = null; renderModal(); }
+function switchCloudModalTab(tab) { cloudModalTab = tab; if (tab === 'leaderboard') fetchLeaderboard(); else renderModal(); }
+function switchToolsModalTab(tab) { toolsModalTab = tab; renderModal(); }
 
 function submitCloudForm(e) {
   e.preventDefault();
-  const code = document.getElementById('cloud-code-input').value;
-  const name = document.getElementById('cloud-name-input').value;
-  const pin = document.getElementById('cloud-pin-input').value;
-  connectCloudProfile(code, name, pin, false);
+  connectCloudProfile(
+    document.getElementById('cloud-code-input').value,
+    document.getElementById('cloud-name-input').value,
+    document.getElementById('cloud-pin-input').value,
+    false
+  );
 }
 
 function logoutCloudProfile() {
@@ -341,10 +811,7 @@ function logoutCloudProfile() {
 }
 
 function copyShareUrl() {
-  const base = `${window.location.origin}${window.location.pathname}`;
-  const url = cloudCreds && cloudCreds.code
-    ? `${base}?code=${encodeURIComponent(cloudCreds.code)}`
-    : base;
+  const url = getShareUrl();
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(url).then(() => showToast('已複製分享網址！', 'success'));
   } else {
@@ -354,8 +821,10 @@ function copyShareUrl() {
 
 function renderModal() {
   const root = document.getElementById('modal-root');
-  if (!cloudModalOpen) {
-    root.innerHTML = '';
+  if (!activeModal) { root.innerHTML = ''; return; }
+
+  if (activeModal === 'tools') {
+    root.innerHTML = renderToolsModal();
     return;
   }
 
@@ -364,14 +833,14 @@ function renderModal() {
     : '尚未同步';
 
   root.innerHTML = `
-    <div class="modal-backdrop" onclick="if(event.target===this) closeCloudModal()">
+    <div class="modal-backdrop" onclick="if(event.target===this) closeAllModals()">
       <div class="modal-panel stack-md animate-pop" role="dialog" aria-modal="true" aria-label="雲端進度同步與家長檢視">
         <div class="row-between">
           <div>
             <div class="text-xs font-bold text-primary">Supabase 免費雲端資料庫</div>
             <h2 class="text-lg font-extrabold" style="margin:2px 0 0;">☁️ 跨裝置同步與學習進度</h2>
           </div>
-          <button onclick="closeCloudModal()" class="btn btn-sm btn-subtle">✕ 關閉</button>
+          <button onclick="closeAllModals()" class="btn btn-sm btn-subtle">✕ 關閉</button>
         </div>
 
         <div class="row-wrap">
@@ -403,9 +872,7 @@ function renderModal() {
                 <button onclick="pushCloudProfile(false)" ${!cloudStatus.enabled || cloudStatus.syncing ? 'disabled' : ''} class="btn btn-sm btn-primary">
                   ${cloudStatus.syncing ? '同步中...' : '立即同步至雲端'}
                 </button>
-                <button onclick="pullCloudProfile('${escapeHtml(cloudCreds.code)}', '${escapeHtml(cloudCreds.pin || '')}', false)" ${!cloudStatus.enabled || cloudStatus.syncing ? 'disabled' : ''} class="btn btn-sm btn-subtle">
-                  從雲端重新載入
-                </button>
+                <button onclick="pullCloudProfile('${escapeHtml(cloudCreds.code)}', '${escapeHtml(cloudCreds.pin || '')}', false)" ${!cloudStatus.enabled || cloudStatus.syncing ? 'disabled' : ''} class="btn btn-sm btn-subtle">從雲端重新載入</button>
                 <button onclick="logoutCloudProfile()" class="btn btn-sm btn-error">切換其他學生</button>
               </div>
             </div>
@@ -416,21 +883,19 @@ function renderModal() {
             <p class="text-xs text-muted" style="margin:0;">只需記住一個「學習代號」，無論在手機、iPad 還是電腦打開同一個網址，輸入同一代號就能延續 XP、星數與錯題庫！</p>
             <div class="stack-sm">
               <div>
-                <label class="text-xs font-bold" for="cloud-code-input">學習代號（必填，建議英文／數字或名字，如 ming）</label>
+                <label class="text-xs font-bold" for="cloud-code-input">學習代號（必填，如 ming）</label>
                 <input id="cloud-code-input" required placeholder="例如：ming" value="${cloudCreds ? escapeHtml(cloudCreds.code) : ''}" />
               </div>
               <div>
-                <label class="text-xs font-bold" for="cloud-name-input">顯示名稱（選填，例如：小明）</label>
+                <label class="text-xs font-bold" for="cloud-name-input">顯示名稱（選填，如 小明）</label>
                 <input id="cloud-name-input" placeholder="例如：小明" value="${cloudCreds ? escapeHtml(cloudCreds.displayName) : ''}" />
               </div>
               <div>
-                <label class="text-xs font-bold" for="cloud-pin-input">4 位數保護密碼（選填，防止他人誤改進度）</label>
+                <label class="text-xs font-bold" for="cloud-pin-input">4 位數保護密碼（選填）</label>
                 <input id="cloud-pin-input" type="password" inputmode="numeric" maxlength="8" placeholder="可留空" value="${cloudCreds ? escapeHtml(cloudCreds.pin || '') : ''}" />
               </div>
             </div>
-            <button type="submit" ${!cloudStatus.enabled ? 'disabled' : ''} class="btn btn-primary btn-block">
-              ☁️ 登入並同步雲端進度
-            </button>
+            <button type="submit" ${!cloudStatus.enabled ? 'disabled' : ''} class="btn btn-primary btn-block">☁️ 登入並同步雲端進度</button>
           </form>
         ` : `
           <div class="stack-sm">
@@ -447,25 +912,14 @@ function renderModal() {
             ` : `
               <div class="table-wrap">
                 <table class="study-table">
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>學生</th>
-                      <th>階級 / XP</th>
-                      <th>星數</th>
-                      <th>待修錯題</th>
-                    </tr>
-                  </thead>
+                  <thead><tr><th>#</th><th>學生</th><th>階級 / XP</th><th>星數</th><th>待修錯題</th></tr></thead>
                   <tbody>
                     ${leaderboardCache.map((p, idx) => {
                       const rk = getRankInfo(p.xp || 0).rank;
                       return `
                         <tr>
                           <td class="font-bold tabular">${idx + 1}</td>
-                          <td>
-                            <div class="font-bold">${escapeHtml(p.display_name || p.code)}</div>
-                            <div class="text-xs text-muted">${escapeHtml(p.code)}</div>
-                          </td>
+                          <td><div class="font-bold">${escapeHtml(p.display_name || p.code)}</div><div class="text-xs text-muted">${escapeHtml(p.code)}</div></td>
                           <td class="tabular">${rk.badge} ${rk.name}・<strong>${p.xp || 0}</strong></td>
                           <td class="text-warning font-bold tabular">★ ${p.stars || 0}</td>
                           <td class="${(p.wrong_count || 0) > 0 ? 'text-error font-bold' : 'text-success font-bold'} tabular">${p.wrong_count || 0} 條</td>
@@ -483,9 +937,154 @@ function renderModal() {
   `;
 }
 
+function renderToolsModal() {
+  return `
+    <div class="modal-backdrop" onclick="if(event.target===this) closeAllModals()">
+      <div class="modal-panel stack-md animate-pop" role="dialog" aria-modal="true" aria-label="學習助手與設定">
+        <div class="row-between">
+          <div>
+            <div class="text-xs font-bold text-primary">正向學習輔助中心</div>
+            <h2 class="text-lg font-extrabold" style="margin:2px 0 0;">⏱️ 計時・🗣️ 朗讀・🔔 重溫提醒</h2>
+          </div>
+          <button onclick="closeAllModals()" class="btn btn-sm btn-subtle">✕ 關閉</button>
+        </div>
+
+        <div class="row-wrap">
+          <button onclick="switchToolsModalTab('timer')" class="btn btn-sm ${toolsModalTab === 'timer' ? 'btn-primary' : 'btn-subtle'}">⏱️ 專注計時</button>
+          <button onclick="switchToolsModalTab('speech')" class="btn btn-sm ${toolsModalTab === 'speech' ? 'btn-primary' : 'btn-subtle'}">🗣️ 語音朗讀</button>
+          <button onclick="switchToolsModalTab('reminder')" class="btn btn-sm ${toolsModalTab === 'reminder' ? 'btn-primary' : 'btn-subtle'}">🔔 重溫提醒</button>
+          <button onclick="switchToolsModalTab('companion')" class="btn btn-sm ${toolsModalTab === 'companion' ? 'btn-primary' : 'btn-subtle'}">🦉 小夥伴</button>
+        </div>
+
+        ${toolsModalTab === 'timer' ? `
+          <div class="stack-md">
+            <div class="tint-primary card-pad stack-sm" style="border-radius:14px;">
+              <div class="row-between">
+                <span class="text-sm font-extrabold">今日專注時間：<span class="text-primary">${state.daily.focusMins || 0} 分鐘</span></span>
+                <span class="text-xs text-muted">累積專注：${state.totalFocusMins || 0} 分鐘</span>
+              </div>
+              <p class="text-xs text-muted" style="margin:0;">開始計時後，可以自由切換去「引導學習」、「閃卡」或「測驗」，頂部會一直陪你倒數；完成即自動派發專注 XP 獎勵！</p>
+            </div>
+            <div class="grid-2">
+              <button onclick="startFocusTimer(5)" class="btn btn-subtle" style="flex-direction:column; padding:14px;">
+                <span class="text-base font-extrabold">⚡ 5 分鐘快溫</span>
+                <span class="text-xs text-muted">快速重溫錯題・獎 +15 XP</span>
+              </button>
+              <button onclick="startFocusTimer(10)" class="btn btn-subtle" style="flex-direction:column; padding:14px;">
+                <span class="text-base font-extrabold">🌱 10 分鐘微專注</span>
+                <span class="text-xs text-muted">輕鬆起步零壓力・獎 +25 XP</span>
+              </button>
+              <button onclick="startFocusTimer(15)" class="btn btn-primary" style="flex-direction:column; padding:14px;">
+                <span class="text-base font-extrabold">⭐ 15 分鐘黃金專注（推薦）</span>
+                <span class="text-xs" style="opacity:0.9;">記憶黃金時段・獎 +35 XP</span>
+              </button>
+              <button onclick="startFocusTimer(25)" class="btn btn-subtle" style="flex-direction:column; padding:14px;">
+                <span class="text-base font-extrabold">🍅 25 分鐘蕃茄鐘</span>
+                <span class="text-xs text-muted">深度衝刺挑戰・獎 +60 XP</span>
+              </button>
+            </div>
+            ${timerState.active ? `
+              <div class="row-between subtle-box" style="padding:12px 14px;">
+                <span class="text-sm font-bold">進行中：${formatClock(timerState.remainingSec)}</span>
+                <div class="row-wrap">
+                  <button onclick="toggleFocusTimer(); renderModal();" class="btn btn-sm btn-primary">${timerState.running ? '暫停' : '繼續'}</button>
+                  <button onclick="stopFocusTimer(); renderModal();" class="btn btn-sm btn-error">結束計時</button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        ` : toolsModalTab === 'speech' ? `
+          <div class="stack-md">
+            <div class="subtle-box card-pad stack-sm">
+              <div class="text-sm font-extrabold">朗讀語言（免費內置真人語音）</div>
+              <div class="grid-2">
+                <button onclick="setSpeechLang('zh-HK')" class="btn ${speechPrefs.lang === 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">🇭🇰 廣東話（香港・推薦）</button>
+                <button onclick="setSpeechLang('zh-TW')" class="btn ${speechPrefs.lang !== 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">🇹🇼 普通話 / 國語</button>
+              </div>
+            </div>
+            <div class="subtle-box card-pad stack-sm">
+              <div class="text-sm font-extrabold">朗讀語速（目前 ${speechPrefs.rate}x）</div>
+              <div class="grid-btn-3">
+                <button onclick="setSpeechRate(0.82)" class="btn btn-sm ${speechPrefs.rate < 0.9 ? 'btn-primary' : 'btn-subtle'}">🐢 慢速細聽</button>
+                <button onclick="setSpeechRate(0.95)" class="btn btn-sm ${speechPrefs.rate >= 0.9 && speechPrefs.rate <= 1.05 ? 'btn-primary' : 'btn-subtle'}">👍 舒適正常</button>
+                <button onclick="setSpeechRate(1.15)" class="btn btn-sm ${speechPrefs.rate > 1.05 ? 'btn-primary' : 'btn-subtle'}">🐇 快速複習</button>
+              </div>
+            </div>
+            <div class="subtle-box card-pad row-between">
+              <div>
+                <div class="text-sm font-bold">閃卡翻面自動朗讀答案</div>
+                <div class="text-xs text-muted">開啟後，每次翻開閃卡都會自動讀出標準答案幫手入腦</div>
+              </div>
+              <button onclick="toggleAutoRead()" class="btn btn-sm ${speechPrefs.autoRead ? 'btn-success' : 'btn-subtle'}">${speechPrefs.autoRead ? '✓ 已開啟' : '已關閉'}</button>
+            </div>
+            <div class="subtle-box card-pad row-between">
+              <div>
+                <div class="text-sm font-bold">答題慶祝音效</div>
+                <div class="text-xs text-muted">答對、升級與計時完成時的溫柔提示音</div>
+              </div>
+              <button onclick="toggleSound()" class="btn btn-sm ${state.soundOn ? 'btn-success' : 'btn-subtle'}">${state.soundOn ? '🔊 開啟中' : '🔇 靜音'}</button>
+            </div>
+            <div class="row-wrap">
+              <button onclick="speakText('秦滅六國次序口訣：喊趙薇去演戲，即係韓、趙、魏、楚、燕、齊！你一定記得實！')" class="btn btn-primary">🔊 試聽口訣朗讀</button>
+              <button onclick="stopSpeech()" class="btn btn-subtle">⏹️ 停止朗讀</button>
+            </div>
+          </div>
+        ` : toolsModalTab === 'reminder' ? `
+          <div class="stack-md">
+            <div class="tint-primary card-pad stack-sm" style="border-radius:14px;">
+              <div class="text-sm font-extrabold">📅 方法一：一鍵加入手機／iPad 每日定時日曆提醒（最穩定！）</div>
+              <p class="text-xs text-muted" style="margin:0;">選定每日溫習時間，下載後點開即可自動匯入 iPhone、iPad 或 Google 日曆，連續 30 天每日響鬧提醒返嚟溫 15 分鐘，日曆內更附帶一按即開的網站連結！</p>
+              <div class="row-wrap" style="margin-top:6px;">
+                <label class="text-xs font-bold" for="remind-time-input">每日提醒時間：</label>
+                <input id="remind-time-input" type="time" value="${escapeHtml(state.reminderTime || '20:00')}" onchange="setReminderTime(this.value)" style="width:auto;" />
+                <button onclick="downloadIcsReminder()" class="btn btn-primary">📥 下載日曆提醒檔 (.ics)</button>
+              </div>
+            </div>
+
+            <div class="tint-success card-pad stack-sm" style="border-radius:14px;">
+              <div class="text-sm font-extrabold">💬 方法二：家長正向鼓勵召喚短訊（WhatsApp 一鍵貼上）</div>
+              <p class="text-xs text-muted" style="margin:0;">自動生成帶小朋友目前階級、連續天數、待修錯題與專屬學習連結的溫暖鼓勵訊息，用正向肯定代替催促！</p>
+              <div><button onclick="copyParentReminderMsg()" class="btn btn-success">📋 複製正向鼓勵短訊</button></div>
+            </div>
+
+            <div class="subtle-box card-pad row-between">
+              <div>
+                <div class="text-sm font-bold">🔔 方法三：開啟瀏覽器桌面通知</div>
+                <div class="text-xs text-muted">計時完成時彈出系統慶祝通知（支援電腦／Android Chrome）</div>
+              </div>
+              <button onclick="requestBrowserNotification()" class="btn btn-sm btn-subtle">開啟通知</button>
+            </div>
+          </div>
+        ` : `
+          <div class="stack-md">
+            <p class="text-sm text-muted" style="margin:0;">選一個你最喜歡的學習小夥伴，陪伴你由「書童」一步步升級成為「中史狀元」！</p>
+            <div class="grid-3">
+              ${AVATARS.map(a => `
+                <button onclick="selectAvatar('${a.id}')" class="avatar-option ${state.avatarId === a.id ? 'selected' : ''}">
+                  <span style="font-size:32px;">${a.icon}</span>
+                  <span class="text-sm font-extrabold">${a.name}</span>
+                  <span class="text-xs text-muted text-center">${a.cheer}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `}
+      </div>
+    </div>
+  `;
+}
+
 // =========================================================================
-// 3. CORE GAME LOGIC HELPERS
+// 6. CORE GAME LOGIC HELPERS
 // =========================================================================
+
+function getAvatar() {
+  return AVATARS.find(a => a.id === state.avatarId) || AVATARS[0];
+}
+
+function randomFrom(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
 
 function addXp(amount, label) {
   const prevRank = getRankInfo(state.xp).rank.name;
@@ -495,7 +1094,8 @@ function addXp(amount, label) {
   if (label) showToast(`+${amount} XP｜${label}`, 'primary');
   if (nextRank !== prevRank) {
     playTone('win');
-    showToast(`🎉 晉升階級：${nextRank}！`, 'success');
+    launchConfetti();
+    showToast(`🎉 恭喜晉升「${nextRank}」！努力一定有回報！`, 'success');
   }
 }
 
@@ -543,6 +1143,9 @@ function getHealedWrongIds() {
 }
 
 function recordAnswerResult(qid, isCorrect) {
+  const q = findQuestionById(qid);
+  if (q && q.stage) state.stageLastStudied[q.stage] = Date.now();
+
   if (!isCorrect) {
     const existing = state.wrongBank[qid] || { count: 0, streak: 0, mastered: false };
     state.wrongBank[qid] = {
@@ -551,12 +1154,17 @@ function recordAnswerResult(qid, isCorrect) {
       mastered: false,
       lastWrongAt: Date.now()
     };
-  } else if (state.wrongBank[qid] && !state.wrongBank[qid].mastered) {
-    const entry = state.wrongBank[qid];
-    entry.streak = (entry.streak || 0) + 1;
-    if (entry.streak >= 2) {
-      entry.mastered = true;
-      addXp(25, '錯題連續答對 2 次，成功修復！');
+  } else {
+    state.daily.cardsOrRight = (state.daily.cardsOrRight || 0) + 1;
+    if (state.wrongBank[qid] && !state.wrongBank[qid].mastered) {
+      const entry = state.wrongBank[qid];
+      entry.streak = (entry.streak || 0) + 1;
+      if (entry.streak >= 2) {
+        entry.mastered = true;
+        state.daily.healedToday = (state.daily.healedToday || 0) + 1;
+        launchConfetti();
+        addXp(25, '錯題連續答對 2 次，完全克服！');
+      }
     }
   }
   saveState();
@@ -567,7 +1175,7 @@ function checkBadges() {
     if (!state.badges[id]) {
       state.badges[id] = true;
       const b = BADGES.find(x => x.id === id);
-      if (b) showToast(`🏅 解鎖徽章：${b.name}`, 'success');
+      if (b) showToast(`🏅 解鎖新徽章：${b.name}！`, 'success');
     }
   };
   const guidedCount = Object.keys(state.guidedDone).length;
@@ -601,25 +1209,31 @@ function showToast(msg, tone = 'primary') {
     el.style.opacity = '0';
     el.style.transition = 'opacity 0.25s ease';
     setTimeout(() => el.remove(), 260);
-  }, 2600);
+  }, 2900);
 }
 
 function updateHud() {
   const info = getRankInfo(state.xp);
+  const av = getAvatar();
   const totalStars = STAGES.reduce((acc, s) => acc + (state.stageStars[s.id] || 0), 0);
   const wrongCount = getActiveWrongIds().length;
   const isDark = document.documentElement.classList.contains('dark');
 
+  document.getElementById('hud-avatar-btn').textContent = av.icon;
   document.getElementById('hud-rank').textContent = `${info.rank.badge} ${info.rank.name} Lv.${info.level}`;
   document.getElementById('hud-xp').textContent = `${state.xp} XP`;
+  document.getElementById('hud-streak').textContent = `🔥 連續 ${state.streakDays || 1} 日`;
   document.getElementById('hud-stars').textContent = `★ ${totalStars} / ${STAGES.length * 3}`;
   document.getElementById('hud-wrong-count').textContent = wrongCount;
   document.getElementById('hud-xp-bar').style.width = `${info.pct}%`;
   document.getElementById('hud-next-rank').textContent = info.next
     ? `距「${info.next.name}」尚欠 ${info.remaining} XP`
     : '已達最高階級！';
-  document.getElementById('btn-sound-toggle').textContent = state.soundOn ? '🔊' : '🔇';
   document.getElementById('btn-theme-toggle').textContent = isDark ? '☀️' : '🌙';
+
+  document.querySelectorAll('.font-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.size === fontSize);
+  });
 
   const cloudBtn = document.getElementById('btn-cloud-sync');
   if (cloudStatus.syncing) {
@@ -639,6 +1253,7 @@ function updateHud() {
   document.querySelectorAll('.nav-tab').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tab === currentTab);
   });
+  updateTimerStrip();
 }
 
 function escapeHtml(str) {
@@ -665,6 +1280,7 @@ function shuffle(arr) {
 }
 
 function switchTab(tab) {
+  stopSpeech();
   currentTab = tab;
   if (tab === 'flashcards' && fcQueue.length === 0) rebuildFlashcardQueue();
   updateHud();
@@ -673,7 +1289,7 @@ function switchTab(tab) {
 }
 
 // =========================================================================
-// 4. VIEW RENDERERS
+// 7. VIEW RENDERERS
 // =========================================================================
 
 function render() {
@@ -686,56 +1302,118 @@ function render() {
   else if (currentTab === 'mistakes') root.innerHTML = renderMistakesView();
 }
 
-// -------------------- VIEW 1: MAP & 7-DAY STUDY PLAN --------------------
+// -------------------- VIEW 1: MAP, POSITIVE CHEER & DAILY QUESTS --------------------
 function renderMapView() {
+  const av = getAvatar();
   const totalStars = STAGES.reduce((acc, s) => acc + (state.stageStars[s.id] || 0), 0);
   const masteredFc = FLASHCARDS.filter(f => state.flashStatus[f.id] === 'mastered').length;
   const wrongCount = getActiveWrongIds().length;
   const healedCount = getHealedWrongIds().length;
   const totalSteps = STAGES.reduce((acc, s) => acc + s.steps.length, 0);
   const doneSteps = Object.keys(state.guidedDone).length;
+  const dueStages = getDueReviewStages();
 
+  const quoteIdx = new Date().getDate() % DAILY_QUOTES.length;
+  const dailyQuote = DAILY_QUOTES[quoteIdx];
+
+  // Daily 3 quests status
+  const q1Done = (state.daily.guidedOrAudio || 0) >= 1;
+  const q2Done = (state.daily.cardsOrRight || 0) >= 5;
+  const q3Done = (state.daily.focusMins || 0) >= 5 || (state.daily.healedToday || 0) >= 1;
+  const allQuestsDone = q1Done && q2Done && q3Done;
+
+  // Smart next step
   let recTitle = '開始第一關：百家爭鳴引導學習';
-  let recDesc = '循序漸進讀懂重點＋用口訣記熟，再挑戰測驗賺 XP！';
+  let recDesc = '開 15 分鐘計時器，一邊聽語音朗讀一邊記口訣，輕鬆踏出第一步！';
   let recAction = 'openGuide(1, 0)';
   if (wrongCount >= 3) {
-    recTitle = `優先修復 ${wrongCount} 條錯題！`;
-    recDesc = '趁記憶猶新立刻重溫答錯題目，連續答對 2 次即可修復並獲 +25 XP 獎勵。';
+    recTitle = `好機會！去「錯題診療室」變強（${wrongCount} 條待修復）`;
+    recDesc = '每克服 1 條錯題就等於真正考試多拿一分！連對 2 次即畢業兼獲 +25 XP！';
     recAction = 'startMistakeQuiz()';
+  } else if (dueStages.length > 0) {
+    const due = dueStages[0];
+    recTitle = `黃金重溫時機：${due.stage.code}・${due.stage.title}`;
+    recDesc = `距離上次溫習已過 ${due.daysAgo} 天！現在花 3 分鐘重溫閃卡或做題，就能把記憶鎖進長期記憶！`;
+    recAction = `openFlashcardsForStage(${due.stage.id})`;
   } else {
     const nextStage = STAGES.find(s => (state.stageStars[s.id] || 0) < 2);
     if (nextStage) {
       const sDone = nextStage.steps.filter((_, i) => state.guidedDone[`${nextStage.id}_${i}`]).length;
       if (sDone < nextStage.steps.length) {
-        recTitle = `繼續引導學習：${nextStage.code}・${nextStage.title}`;
-        recDesc = `已完成 ${sDone}/${nextStage.steps.length} 步，完成要點後即可挑戰通關測驗！`;
+        recTitle = `繼續探險：${nextStage.code}・${nextStage.title}`;
+        recDesc = `已完成 ${sDone}/${nextStage.steps.length} 步，聽完重點口訣就可以去闖關賺星！`;
         recAction = `openGuide(${nextStage.id}, ${sDone})`;
       } else {
-        recTitle = `挑戰過關測驗：${nextStage.code}・${nextStage.title}`;
-        recDesc = '引導學習已完成，立即挑戰測驗衝刺 3 顆星！';
+        recTitle = `準備就緒！挑戰 ${nextStage.code} 闖關測驗`;
+        recDesc = '你已經學完這關要點，試試衝刺 3 顆星拿高分獎勵吧！';
         recAction = `startStageQuiz(${nextStage.id})`;
       }
     } else {
-      recTitle = '挑戰 15 題終極「中史狀元」Boss 戰！';
-      recDesc = '六大關卡皆已達標，來一場跨單元實戰測試吧！';
+      recTitle = '終極挑戰：15 題「中史狀元」Boss 戰！';
+      recDesc = '你已經精通六大關卡，快來證明你的實力奪取狀元稱號！';
       recAction = 'startBossQuiz()';
     }
   }
 
   return `
     <div class="stack-lg animate-pop">
-      <section class="card card-pad row-between">
-        <div class="stack-sm" style="flex:1; min-width:240px;">
-          <div class="text-xs font-bold text-primary">今日建議學習路徑</div>
-          <h2 class="text-lg font-extrabold" style="margin:0;">${recTitle}</h2>
-          <p class="text-sm text-muted" style="margin:0;">${recDesc}</p>
+      <!-- Companion Positive Greeting & Smart Next Action -->
+      <section class="card card-pad stack-md">
+        <div class="row-between">
+          <div style="display:flex; align-items:flex-start; gap:14px; flex:1; min-width:250px;">
+            <button onclick="openToolsModal('companion')" class="subtle-box" style="font-size:36px; width:60px; height:60px; display:flex; align-items:center; justify-content:center; flex-shrink:0;" title="更換打氣小夥伴">${av.icon}</button>
+            <div class="stack-sm" style="margin-top:0;">
+              <div class="text-xs font-extrabold text-primary">${av.name} 為你打氣・連續溫習第 ${state.streakDays || 1} 日 🔥</div>
+              <h2 class="text-lg font-extrabold" style="margin:0;">${recTitle}</h2>
+              <p class="text-sm text-muted" style="margin:0;">${recDesc}</p>
+            </div>
+          </div>
+          <div class="row-wrap">
+            <button onclick="${recAction}" class="btn btn-primary btn-lg">立即出發 →</button>
+            <button onclick="openToolsModal('timer')" class="btn btn-subtle btn-lg">⏱️ 開 15 分鐘專注</button>
+          </div>
         </div>
-        <div class="row-wrap">
-          <button onclick="${recAction}" class="btn btn-primary btn-lg">立即出發 →</button>
-          <button onclick="startBossQuiz()" class="btn btn-subtle btn-lg">👑 Boss 總複習</button>
+        <div class="tint-warning row-between" style="padding:10px 14px; border-radius:12px;">
+          <span class="text-xs font-bold">🌱 正向小語：${dailyQuote}</span>
+          <button onclick="speakText('${dailyQuote.replace(/'/g, '')}')" class="btn-speak">🔊 聽打氣</button>
         </div>
       </section>
 
+      <!-- Daily 3 Mini Quests (Positive Motivation Engine) -->
+      <section class="card card-pad stack-sm">
+        <div class="row-between">
+          <div>
+            <h2 class="text-base font-extrabold" style="margin:0;">🎁 今日 3 個輕鬆小任務（完成領堅持寶箱 ＋50 XP）</h2>
+            <div class="text-xs text-muted">唔使一次做晒成課，每日達成呢 3 個小目標就已經超級棒！</div>
+          </div>
+          ${state.daily.chestClaimed ? `
+            <span class="tag tint-success text-success">✓ 今日寶箱已領取！</span>
+          ` : `
+            <button onclick="claimDailyChest()" ${allQuestsDone ? '' : 'disabled'} class="btn btn-sm ${allQuestsDone ? 'btn-primary' : 'btn-subtle'}">
+              ${allQuestsDone ? '🎉 領取今日寶箱 +50 XP' : '完成 3 項即可開箱'}
+            </button>
+          `}
+        </div>
+        <div class="grid-3">
+          <div class="${q1Done ? 'tint-success' : 'subtle-box'}" style="padding:12px 14px; border-radius:13px;">
+            <div class="text-xs font-extrabold ${q1Done ? 'text-success' : 'text-primary'}">${q1Done ? '✅ 已完成' : '1️⃣ 聽讀暖身'}</div>
+            <div class="text-sm font-bold" style="margin-top:3px;">讀完 1 步引導或聽 1 次朗讀</div>
+            <div class="text-xs text-muted">進度：${Math.min(1, state.daily.guidedOrAudio || 0)} / 1</div>
+          </div>
+          <div class="${q2Done ? 'tint-success' : 'subtle-box'}" style="padding:12px 14px; border-radius:13px;">
+            <div class="text-xs font-extrabold ${q2Done ? 'text-success' : 'text-primary'}">${q2Done ? '✅ 已完成' : '2️⃣ 記憶鞏固'}</div>
+            <div class="text-sm font-bold" style="margin-top:3px;">溫習 5 張閃卡或答對 5 題</div>
+            <div class="text-xs text-muted">進度：${Math.min(5, state.daily.cardsOrRight || 0)} / 5</div>
+          </div>
+          <div class="${q3Done ? 'tint-success' : 'subtle-box'}" style="padding:12px 14px; border-radius:13px;">
+            <div class="text-xs font-extrabold ${q3Done ? 'text-success' : 'text-primary'}">${q3Done ? '✅ 已完成' : '3️⃣ 專注或修錯'}</div>
+            <div class="text-sm font-bold" style="margin-top:3px;">計時專注 5 分鐘或修復 1 條錯題</div>
+            <div class="text-xs text-muted">專注 ${state.daily.focusMins || 0} 分鐘・修錯 ${state.daily.healedToday || 0} 條</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4 Key Progress Metrics -->
       <section class="grid-4">
         <div class="card card-pad">
           <div class="text-xs text-muted">引導學習進度</div>
@@ -755,10 +1433,11 @@ function renderMapView() {
         </div>
       </section>
 
+      <!-- Six Quest Stages -->
       <section class="stack-sm">
         <div class="row-between">
-          <h2 class="text-base font-extrabold" style="margin:0;">六大歷史闖關地圖（涵蓋全部 22 頁）</h2>
-          <span class="text-xs text-muted">建議順序：引導學習 → 閃卡 → 闖關測驗</span>
+          <h2 class="text-base font-extrabold" style="margin:0;">六大歷史闖關地圖（全部 22 頁）</h2>
+          <button onclick="openToolsModal('reminder')" class="btn btn-sm btn-subtle">🔔 設定每日回來重溫提醒</button>
         </div>
         <div class="grid-2">
           ${STAGES.map(s => {
@@ -769,6 +1448,7 @@ function renderMapView() {
               const q = findQuestionById(id);
               return q && q.stage === s.id;
             }).length;
+            const isDue = dueStages.some(d => d.stage.id === s.id);
             const starStr = [1, 2, 3].map(n => n <= stars ? '★' : '☆').join('');
             return `
               <article class="card card-pad stack-sm" style="display:flex; flex-direction:column; justify-content:space-between;">
@@ -777,11 +1457,12 @@ function renderMapView() {
                     <div class="row-wrap">
                       <span class="tag tint-primary text-primary">${s.code}</span>
                       <span class="text-xs text-muted">${s.era}・${s.pages}</span>
+                      ${isDue ? '<span class="tag tint-warning text-warning">⏰ 建議重溫</span>' : ''}
                     </div>
                     <span class="star-text font-bold ${stars > 0 ? 'text-warning' : 'text-muted'}">${starStr}</span>
                   </div>
                   <h3 class="text-base font-extrabold" style="margin:0;">${s.title}</h3>
-                  <p class="text-xs text-muted" style="margin:0;">${s.summary}</p>
+                  <p class="text-sm text-muted" style="margin:0;">${s.summary}</p>
                 </div>
                 <div class="stack-sm">
                   <hr class="divider" style="margin:8px 0;" />
@@ -802,11 +1483,12 @@ function renderMapView() {
         </div>
       </section>
 
+      <!-- 7-Day Study Plan -->
       <section class="card card-pad stack-md">
         <div class="row-between">
           <div>
-            <h2 class="text-base font-extrabold" style="margin:0;">📅 七日反覆溫習計劃表（每日 20–30 分鐘）</h2>
-            <div class="text-xs text-muted">完成每日目標後打勾記錄，賺取每日打卡 +20 XP！</div>
+            <h2 class="text-base font-extrabold" style="margin:0;">📅 七日反覆溫習計劃表（每日 15–20 分鐘）</h2>
+            <div class="text-xs text-muted">完成每日目標後打勾打卡，賺取每日堅持 +20 XP！</div>
           </div>
           <span class="text-xs font-bold text-primary tabular">已完成 ${Object.values(state.checkedDays).filter(Boolean).length} / 7 日</span>
         </div>
@@ -814,10 +1496,8 @@ function renderMapView() {
           ${STUDY_PLAN_7DAYS.map(d => {
             const checked = !!state.checkedDays[d.day];
             return `
-              <div class="${checked ? 'tint-success' : 'subtle-box'}" style="padding:12px 14px; border-radius:14px; display:flex; align-items:flex-start; gap:12px;">
-                <button onclick="toggleStudyDay(${d.day})" class="check-box ${checked ? 'checked' : ''}" aria-label="標記第${d.day}日完成">
-                  ${checked ? '✓' : ''}
-                </button>
+              <div class="${checked ? 'tint-success' : 'subtle-box'}" style="padding:13px 15px; border-radius:14px; display:flex; align-items:flex-start; gap:12px;">
+                <button onclick="toggleStudyDay(${d.day})" class="check-box ${checked ? 'checked' : ''}" aria-label="標記第${d.day}日完成">${checked ? '✓' : ''}</button>
                 <div style="flex:1; min-width:0;">
                   <div class="text-sm font-bold" style="${checked ? 'text-decoration:line-through; opacity:0.75;' : ''}">${d.title}</div>
                   <div class="text-xs text-muted">${d.goal}</div>
@@ -829,6 +1509,7 @@ function renderMapView() {
         </div>
       </section>
 
+      <!-- Achievements -->
       <section class="card card-pad stack-md">
         <div class="row-between">
           <h2 class="text-base font-extrabold" style="margin:0;">🏅 學習成就徽章（${Object.keys(state.badges).length} / ${BADGES.length}）</h2>
@@ -838,9 +1519,9 @@ function renderMapView() {
           ${BADGES.map(b => {
             const got = !!state.badges[b.id];
             return `
-              <div class="${got ? 'tint-primary' : 'subtle-box'}" style="padding:13px; border-radius:14px; ${got ? '' : 'opacity:0.62;'}">
+              <div class="${got ? 'tint-primary' : 'subtle-box'}" style="padding:14px; border-radius:14px; ${got ? '' : 'opacity:0.62;'}">
                 <div class="text-xl">${b.icon}</div>
-                <div class="text-xs font-extrabold" style="margin-top:4px;">${b.name}</div>
+                <div class="text-sm font-extrabold" style="margin-top:4px;">${b.name}</div>
                 <div class="text-xs text-muted" style="margin-top:2px;">${b.desc}</div>
               </div>
             `;
@@ -856,7 +1537,8 @@ function toggleStudyDay(day) {
   state.checkedDays[day] = !wasChecked;
   if (!wasChecked) {
     playTone('good');
-    addXp(20, `完成 Day ${day} 溫習打卡`);
+    launchConfetti();
+    addXp(20, `完成 Day ${day} 溫習打卡，好有毅力！`);
   } else {
     saveState();
   }
@@ -873,8 +1555,9 @@ function confirmResetProgress() {
   }
 }
 
-// -------------------- VIEW 2: GUIDED LEARNING --------------------
+// -------------------- VIEW 2: GUIDED LEARNING WITH VOICE READ-ALOUD --------------------
 function openGuide(stageId, stepIdx = 0) {
+  stopSpeech();
   guideStageId = stageId;
   const stage = STAGES.find(s => s.id === stageId);
   guideStepIdx = Math.min(stepIdx, stage.steps.length - 1);
@@ -904,9 +1587,14 @@ function renderGuideView() {
             <div class="text-xs font-bold text-primary">${stage.code}・${stage.era}・課本 ${stage.pages}</div>
             <h2 class="text-lg font-extrabold" style="margin:2px 0 0;">${stage.title}</h2>
           </div>
-          <button onclick="toggleMaskKeywords()" class="btn btn-sm ${maskKeywords ? 'btn-primary' : 'btn-subtle'}">
-            ${maskKeywords ? '👁️ 遮蔽自測中（點擊空白揭曉）' : '🙈 開啟「遮蔽關鍵詞」自測'}
-          </button>
+          <div class="row-wrap">
+            <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'all')" class="btn-speak">🔊 朗讀整頁重點</button>
+            <button onclick="stopSpeech()" class="btn btn-sm btn-subtle" title="停止朗讀">⏹️ 停讀</button>
+            <button onclick="openToolsModal('speech')" class="btn btn-sm btn-subtle" title="切換廣東話／普通話及語速">⚙️ 語音</button>
+            <button onclick="toggleMaskKeywords()" class="btn btn-sm ${maskKeywords ? 'btn-primary' : 'btn-subtle'}">
+              ${maskKeywords ? '👁️ 遮蔽自測中' : '🙈 遮蔽關鍵詞'}
+            </button>
+          </div>
         </div>
 
         <div class="row-wrap">
@@ -921,20 +1609,26 @@ function renderGuideView() {
 
       <section class="card card-pad stack-md ${maskKeywords ? 'mask-active' : ''}">
         <div class="row-between">
-          <h3 class="text-base font-extrabold" style="margin:0;">${step.title}</h3>
+          <h3 class="text-lg font-extrabold" style="margin:0;">${step.title}</h3>
           ${isStepDone ? '<span class="tag tint-success text-success">✓ 已完成本步</span>' : ''}
         </div>
 
-        <div class="tint-warning" style="padding:13px 15px; border-radius:14px;">
-          <div class="text-xs font-extrabold text-warning">💡 記憶口訣與速記秘笈</div>
-          <div class="text-sm" style="margin-top:3px;">${escapeHtml(step.mnemonic)}</div>
+        <div class="tint-warning row-between" style="padding:14px 16px; border-radius:14px;">
+          <div style="flex:1; min-width:200px;">
+            <div class="text-xs font-extrabold text-warning">💡 記憶口訣與速記秘笈（聽多兩次更易入腦！）</div>
+            <div class="text-base font-bold" style="margin-top:4px;">${escapeHtml(step.mnemonic)}</div>
+          </div>
+          <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'mnemonic')" class="btn-speak">🔊 聽口訣</button>
         </div>
 
         <ul class="bullet-list stack-sm">
-          ${step.points.map(pt => `
+          ${step.points.map((pt, pi) => `
             <li class="bullet-item">
-              <span class="bullet-dot"></span>
-              <span>${formatClozeText(pt)}</span>
+              <div class="bullet-left">
+                <span class="bullet-dot"></span>
+                <span>${formatClozeText(pt)}</span>
+              </div>
+              <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, ${pi})" class="btn-speak" title="朗讀這一點">🔊</button>
             </li>
           `).join('')}
         </ul>
@@ -942,9 +1636,7 @@ function renderGuideView() {
         ${step.table ? `
           <div class="table-wrap">
             <table class="study-table">
-              <thead>
-                <tr>${step.table.headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr>
-              </thead>
+              <thead><tr>${step.table.headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
               <tbody>
                 ${step.table.rows.map(row => `
                   <tr>${row.map((cell, ci) => `<td class="${ci === 0 ? 'font-bold' : ''}">${escapeHtml(cell)}</td>`).join('')}</tr>
@@ -954,18 +1646,19 @@ function renderGuideView() {
           </div>
         ` : ''}
 
-        <div class="tint-error" style="padding:12px 14px; border-radius:14px; font-size:13px;">
-          <strong class="text-error">⚠️ 考試重點提醒：</strong>${escapeHtml(step.trap)}
+        <div class="tint-error row-between" style="padding:13px 15px; border-radius:14px;">
+          <div class="text-sm" style="flex:1;"><strong class="text-error">⚠️ 考試重點提醒：</strong>${escapeHtml(step.trap)}</div>
+          <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'trap')" class="btn-speak">🔊</button>
         </div>
 
         <hr class="divider" />
 
         <div class="stack-sm">
           <div class="row-between">
-            <span class="text-xs font-extrabold text-primary">⚡ 即時小檢查（答對完成本步 ＋15 XP）</span>
-            <span class="text-xs text-muted">答錯自動加入錯題庫</span>
+            <span class="text-sm font-extrabold text-primary">⚡ 即時小檢查（答對完成本步 ＋15 XP）</span>
+            <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'check')" class="btn-speak">🔊 讀題目</button>
           </div>
-          <div class="text-sm font-bold">${escapeHtml(step.check.q)}</div>
+          <div class="text-base font-bold">${escapeHtml(step.check.q)}</div>
           <div class="grid-2">
             ${step.check.options.map((opt, oi) => {
               let extra = '';
@@ -982,9 +1675,12 @@ function renderGuideView() {
             }).join('')}
           </div>
           ${answeredIdx !== undefined ? `
-            <div class="${answeredIdx === step.check.answer ? 'tint-success' : 'tint-error'}" style="padding:12px 14px; border-radius:12px; font-size:13px;">
-              <div class="font-bold">${answeredIdx === step.check.answer ? '✅ 掌握正確！' : '❌ 答錯了，已自動收錄到錯題診療室！'}</div>
-              <div style="margin-top:3px;">${escapeHtml(step.check.explain)}</div>
+            <div class="${answeredIdx === step.check.answer ? 'tint-success' : 'tint-warning'} row-between" style="padding:13px 15px; border-radius:13px;">
+              <div class="text-sm" style="flex:1;">
+                <div class="font-extrabold">${answeredIdx === step.check.answer ? '✅ ' + randomFrom(PRAISE_CORRECT) : '💡 ' + randomFrom(PRAISE_GROWTH_WRONG)}</div>
+                <div style="margin-top:4px;">${escapeHtml(step.check.explain)}</div>
+              </div>
+              <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'explain')" class="btn-speak">🔊 聽解析</button>
             </div>
           ` : ''}
         </div>
@@ -992,7 +1688,7 @@ function renderGuideView() {
         <div class="row-between" style="padding-top:6px;">
           <button onclick="selectGuideStep(${guideStepIdx - 1})" ${guideStepIdx === 0 ? 'disabled' : ''} class="btn btn-subtle">← 上一步</button>
           <div class="row-wrap">
-            ${!isStepDone ? `<button onclick="markGuideStepDone('${stepKey}')" class="btn btn-subtle">標記已讀熟</button>` : ''}
+            ${!isStepDone ? `<button onclick="markGuideStepDone('${stepKey}')" class="btn btn-subtle">✓ 標記已讀熟</button>` : ''}
             ${guideStepIdx < stage.steps.length - 1
               ? `<button onclick="selectGuideStep(${guideStepIdx + 1})" class="btn btn-primary">下一步 →</button>`
               : `<button onclick="startStageQuiz(${stage.id})" class="btn btn-primary">⚔️ 挑戰${stage.code}測驗！</button>`
@@ -1005,6 +1701,7 @@ function renderGuideView() {
 }
 
 function selectGuideStep(idx) {
+  stopSpeech();
   const stage = STAGES.find(s => s.id === guideStageId);
   if (idx < 0 || idx >= stage.steps.length) return;
   guideStepIdx = idx;
@@ -1012,16 +1709,18 @@ function selectGuideStep(idx) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function toggleMaskKeywords() {
-  maskKeywords = !maskKeywords;
-  render();
-}
+function toggleMaskKeywords() { maskKeywords = !maskKeywords; render(); }
 
 function markGuideStepDone(stepKey) {
+  const [sid] = stepKey.split('_').map(Number);
+  state.stageLastStudied[sid] = Date.now();
+  state.daily.guidedOrAudio = (state.daily.guidedOrAudio || 0) + 1;
   if (!state.guidedDone[stepKey]) {
     state.guidedDone[stepKey] = true;
     playTone('good');
-    addXp(10, '完成引導學習步驟');
+    addXp(10, '認真讀完一步，做得好！');
+  } else {
+    saveState();
   }
   render();
 }
@@ -1031,23 +1730,25 @@ function answerGuideCheck(stepKey, chosen) {
   const step = STAGES.find(s => s.id === sid).steps[sidx];
   guideCheckAnswered[stepKey] = chosen;
   const correct = chosen === step.check.answer;
+  state.stageLastStudied[sid] = Date.now();
+  state.daily.guidedOrAudio = (state.daily.guidedOrAudio || 0) + 1;
   recordAnswerResult('g_' + stepKey, correct);
   if (correct) {
     playTone('good');
     if (!state.guidedDone[stepKey]) {
       state.guidedDone[stepKey] = true;
-      addXp(15, '小檢查答對！');
+      addXp(15, '小檢查一擊即中！');
     } else {
       saveState();
     }
   } else {
     playTone('bad');
-    showToast('已自動加入「錯題重溫診療室」，可隨時特訓修復！', 'error');
+    showToast('好發現！已自動收進錯題診療室，聽完解析再練一次就會記實！', 'primary');
   }
   render();
 }
 
-// -------------------- VIEW 3: FLASHCARDS --------------------
+// -------------------- VIEW 3: FLASHCARDS WITH VOICE READ-ALOUD --------------------
 function openFlashcardsForStage(stageId) {
   fcStageFilter = String(stageId);
   fcOnlyUnmastered = false;
@@ -1078,8 +1779,8 @@ function renderFlashcardView() {
       <section class="card card-pad stack-sm">
         <div class="row-between">
           <div>
-            <h2 class="text-base font-extrabold" style="margin:0;">🃏 間隔重複溫習閃卡</h2>
-            <div class="text-xs text-muted">點擊卡片翻面；按「還未記熟」會自動安排 2 張後再考你一次！</div>
+            <h2 class="text-base font-extrabold" style="margin:0;">🃏 間隔重複語音閃卡</h2>
+            <div class="text-xs text-muted">可點擊「🔊 朗讀」邊聽邊背；按「還未記熟」會自動安排 2 張後再考你一次！</div>
           </div>
           <span class="text-xs font-extrabold text-success tabular">已記熟 ${masteredCount} / ${FLASHCARDS.length}</span>
         </div>
@@ -1094,16 +1795,19 @@ function renderFlashcardView() {
 
       ${!card ? `
         <section class="card card-pad text-center stack-sm" style="padding:36px 20px;">
-          <div style="font-size:40px;">🎉</div>
-          <h3 class="text-lg font-extrabold" style="margin:0;">這組閃卡你已全部記熟！</h3>
-          <p class="text-sm text-muted" style="margin:0;">可以切換其他關卡，或重新抽卡反覆鞏固記憶。</p>
+          <div style="font-size:44px;">🎉</div>
+          <h3 class="text-lg font-extrabold" style="margin:0;">太厲害了！這組閃卡你已全部記熟！</h3>
+          <p class="text-sm text-muted" style="margin:0;">你可以切換其他關卡，或重新抽卡反覆鞏固長期記憶。</p>
           <div><button onclick="fcOnlyUnmastered=false; rebuildFlashcardQueue(); render();" class="btn btn-primary">重新抽卡反覆溫習</button></div>
         </section>
       ` : `
         <section class="stack-sm">
           <div class="row-between text-xs text-muted" style="padding:0 4px;">
             <span>第 ${fcIdx + 1} / ${fcQueue.length} 張</span>
-            <span>狀態：${state.flashStatus[card.id] === 'mastered' ? '✅ 已記熟' : state.flashStatus[card.id] === 'learning' ? '🔄 溫習中' : '🆕 新卡片'}</span>
+            <div class="row-wrap">
+              <button onclick="speakFlashcard(fcFlipped ? 'back' : 'front')" class="btn-speak">🔊 朗讀本面</button>
+              <button onclick="openToolsModal('speech')" class="btn btn-sm btn-subtle">⚙️ 語音設定</button>
+            </div>
           </div>
 
           <div class="flashcard-scene">
@@ -1114,10 +1818,10 @@ function renderFlashcardView() {
                   <span class="text-xs text-muted">點擊翻面看答案 ↻</span>
                 </div>
                 <div class="text-center" style="padding:26px 8px;">
-                  <div class="text-lg font-extrabold">${escapeHtml(card.front)}</div>
-                  <div class="text-xs text-muted" style="margin-top:12px;">💡 提示：${escapeHtml(card.hint)}</div>
+                  <div class="text-xl font-extrabold">${escapeHtml(card.front)}</div>
+                  <div class="text-sm text-muted" style="margin-top:12px;">💡 提示：${escapeHtml(card.hint)}</div>
                 </div>
-                <div class="text-center text-xs font-bold text-primary">先在心裡說出答案，再點擊卡片核對</div>
+                <div class="text-center text-xs font-bold text-primary">先在心裡說一次，再點卡片核對（大聲讀出記得更快！）</div>
               </div>
 
               <div class="flashcard-face flashcard-back card tint-primary">
@@ -1126,19 +1830,19 @@ function renderFlashcardView() {
                   <span class="text-xs text-muted">點擊翻回題面 ↻</span>
                 </div>
                 <div class="text-base pre-line font-bold" style="padding:18px 4px;">${escapeHtml(card.back)}</div>
-                <div class="text-xs text-muted">💡 ${escapeHtml(card.hint)}</div>
+                <div class="text-sm text-muted">💡 ${escapeHtml(card.hint)}</div>
               </div>
             </div>
           </div>
 
           <div class="grid-btn-3">
-            <button onclick="rateFlashcard('again')" class="btn btn-error" style="flex-direction:column; padding:12px 8px;">
-              <span>😅 還未記熟</span><span class="text-xs text-muted">稍後重考</span>
+            <button onclick="rateFlashcard('again')" class="btn btn-error" style="flex-direction:column; padding:13px 8px;">
+              <span>😅 還未記熟</span><span class="text-xs text-muted">2 張後重考</span>
             </button>
-            <button onclick="rateFlashcard('learning')" class="btn btn-warning" style="flex-direction:column; padding:12px 8px;">
+            <button onclick="rateFlashcard('learning')" class="btn btn-warning" style="flex-direction:column; padding:13px 8px;">
               <span>🤔 有點印象</span><span class="text-xs text-muted">+5 XP</span>
             </button>
-            <button onclick="rateFlashcard('mastered')" class="btn btn-success" style="flex-direction:column; padding:12px 8px;">
+            <button onclick="rateFlashcard('mastered')" class="btn btn-success" style="flex-direction:column; padding:13px 8px;">
               <span>✅ 完全記住</span><span class="text-xs text-muted">+12 XP</span>
             </button>
           </div>
@@ -1148,18 +1852,29 @@ function renderFlashcardView() {
   `;
 }
 
-function setFcFilter(val) { fcStageFilter = val; rebuildFlashcardQueue(); render(); }
-function toggleFcUnmastered() { fcOnlyUnmastered = !fcOnlyUnmastered; rebuildFlashcardQueue(); render(); }
-function flipCard() { fcFlipped = !fcFlipped; render(); }
+function setFcFilter(val) { stopSpeech(); fcStageFilter = val; rebuildFlashcardQueue(); render(); }
+function toggleFcUnmastered() { stopSpeech(); fcOnlyUnmastered = !fcOnlyUnmastered; rebuildFlashcardQueue(); render(); }
+
+function flipCard() {
+  fcFlipped = !fcFlipped;
+  render();
+  if (fcFlipped && speechPrefs.autoRead) {
+    speakFlashcard('back');
+  }
+}
 
 function rateFlashcard(rating) {
+  stopSpeech();
   const card = fcQueue[fcIdx];
   if (!card) return;
+  state.stageLastStudied[card.stage] = Date.now();
+  state.daily.cardsOrRight = (state.daily.cardsOrRight || 0) + 1;
+
   if (rating === 'again') {
     state.flashStatus[card.id] = 'learning';
     fcQueue.splice(Math.min(fcQueue.length, fcIdx + 3), 0, card);
     playTone('bad');
-    showToast('已安排 2 張後再次重溫這張卡片！', 'error');
+    showToast('沒關係！已幫你排在 2 張後再溫一次，很快就能記實 💪', 'primary');
     saveState();
   } else if (rating === 'learning') {
     if (state.flashStatus[card.id] !== 'mastered') state.flashStatus[card.id] = 'learning';
@@ -1169,18 +1884,19 @@ function rateFlashcard(rating) {
     const was = state.flashStatus[card.id] === 'mastered';
     state.flashStatus[card.id] = 'mastered';
     playTone('good');
-    addXp(was ? 4 : 12, was ? '' : '記熟一張閃卡！');
+    addXp(was ? 4 : 12, was ? '' : '太棒了！又記熟一張閃卡！');
   }
   fcFlipped = false;
   fcIdx++;
   if (fcIdx >= fcQueue.length) {
     rebuildFlashcardQueue();
-    showToast('本輪閃卡已溫習完畢，自動重新洗牌！', 'success');
+    launchConfetti();
+    showToast('🎉 本輪閃卡全數溫習完畢，大腦記憶力又升級啦！', 'success');
   }
   render();
 }
 
-// -------------------- VIEW 4: QUIZZES & BOSS --------------------
+// -------------------- VIEW 4: QUIZZES & BOSS WITH VOICE & POSITIVE FEEDBACK --------------------
 function buildShuffledQuestion(q) {
   if (q.type === 'tf') {
     return { ...q, shuffledOptions: q.options.slice(), correctIdx: q.answer };
@@ -1195,7 +1911,7 @@ function startStageQuiz(stageId) {
   quizSession = {
     mode: 'stage', stageId,
     title: `${stg.code}闖關測驗：${stg.title}`,
-    questions: qs, idx: 0, selected: null, score: 0, combo: 0, maxCombo: 0, hearts: null, finished: false, wrongInRun: []
+    questions: qs, idx: 0, selected: null, score: 0, combo: 0, maxCombo: 0, hearts: null, finished: false, wrongInRun: [], feedbackMsg: ''
   };
   switchTab('quiz');
 }
@@ -1205,7 +1921,7 @@ function startBossQuiz() {
   quizSession = {
     mode: 'boss', stageId: null,
     title: '👑 終極中史狀元 Boss 戰（全六關隨機 15 題）',
-    questions: qs, idx: 0, selected: null, score: 0, combo: 0, maxCombo: 0, hearts: 5, finished: false, wrongInRun: []
+    questions: qs, idx: 0, selected: null, score: 0, combo: 0, maxCombo: 0, hearts: 5, finished: false, wrongInRun: [], feedbackMsg: ''
   };
   switchTab('quiz');
 }
@@ -1221,7 +1937,7 @@ function startMistakeQuiz() {
   quizSession = {
     mode: 'mistakes', stageId: null,
     title: `🏥 錯題修復特訓（共 ${qs.length} 條待修復錯題）`,
-    questions: qs, idx: 0, selected: null, score: 0, combo: 0, maxCombo: 0, hearts: null, finished: false, wrongInRun: []
+    questions: qs, idx: 0, selected: null, score: 0, combo: 0, maxCombo: 0, hearts: null, finished: false, wrongInRun: [], feedbackMsg: ''
   };
   switchTab('quiz');
 }
@@ -1233,8 +1949,8 @@ function renderQuizView() {
       <div class="stack-md animate-pop">
         <section class="card card-pad row-between">
           <div style="flex:1; min-width:240px;">
-            <h2 class="text-lg font-extrabold" style="margin:0;">⚔️ 選擇測驗模式</h2>
-            <p class="text-xs text-muted" style="margin:4px 0 0;">共收錄 ${QUIZ_BANK.length} 條涵蓋全部 22 頁的精選題目（選擇題、是非陷阱題、關鍵字填空）。答錯一律自動收進錯題診療室！</p>
+            <h2 class="text-lg font-extrabold" style="margin:0;">⚔️ 選擇闖關測驗</h2>
+            <p class="text-sm text-muted" style="margin:4px 0 0;">共 ${QUIZ_BANK.length} 題精選題庫（支援語音讀題＋讀解析）。答錯不是失敗，而是幫你提早找出考試陷阱！</p>
           </div>
           <div class="row-wrap">
             <button onclick="startBossQuiz()" class="btn btn-primary btn-lg">👑 15 題 Boss 總戰</button>
@@ -1270,36 +1986,42 @@ function renderQuizView() {
     const total = quizSession.questions.length;
     const pct = Math.round((quizSession.score / total) * 100);
     const stars = pct >= 95 ? 3 : pct >= 80 ? 2 : pct >= 60 ? 1 : 0;
-    const grade = pct >= 90 ? '甲等（狀元水準！）' : pct >= 75 ? '乙等（表現優秀！）' : pct >= 60 ? '丙等（順利過關）' : '尚需努力（快去修復錯題！）';
+    const grade = pct >= 90 ? '🌟 甲等（狀元級表現！超強！）'
+                : pct >= 75 ? '✨ 乙等（掌握得好好，離滿分只差一步！）'
+                : pct >= 60 ? '👍 丙等（順利過關！重溫幾題錯題就會更高分！）'
+                : '🌱 成長起步！你剛剛成功找出弱點，去錯題診療室練完一定大躍進！';
 
     return `
       <div class="stack-md animate-pop">
         <section class="card card-pad text-center stack-sm" style="padding:28px 20px;">
-          <div style="font-size:42px;">${pct >= 80 ? '🏆' : pct >= 60 ? '🎯' : '💪'}</div>
+          <div style="font-size:44px;">${pct >= 80 ? '🏆' : pct >= 60 ? '🎯' : '🌱'}</div>
           <div class="text-xs font-bold text-primary">${quizSession.title}</div>
           <h2 class="text-2xl font-extrabold tabular" style="margin:0;">${quizSession.score} / ${total} 題（${pct}%）</h2>
-          <div class="text-sm font-bold">${grade}</div>
+          <div class="text-base font-bold">${grade}</div>
           ${quizSession.mode === 'stage' ? `<div class="text-2xl text-warning" style="letter-spacing:4px;">${[1,2,3].map(n => n <= stars ? '★' : '☆').join('')}</div>` : ''}
-          <div class="row-wrap text-xs text-muted" style="justify-content:center; gap:16px;">
+          <div class="row-wrap text-sm text-muted" style="justify-content:center; gap:16px;">
             <span>最高連擊：🔥 ${quizSession.maxCombo}</span>
-            <span>本場答錯：${quizSession.wrongInRun.length} 題</span>
+            <span>本場發現錯題：${quizSession.wrongInRun.length} 條</span>
           </div>
           <div class="row-wrap" style="justify-content:center; padding-top:8px;">
-            ${quizSession.wrongInRun.length > 0 ? `<button onclick="startMistakeQuiz()" class="btn btn-error">🏥 立刻重溫錯題 (${getActiveWrongIds().length})</button>` : ''}
-            <button onclick="${quizSession.mode === 'stage' ? `startStageQuiz(${quizSession.stageId})` : quizSession.mode === 'boss' ? 'startBossQuiz()' : 'startMistakeQuiz()'}" class="btn btn-primary">再戰一次</button>
-            <button onclick="quizSession=null; render();" class="btn btn-subtle">返回關卡列表</button>
+            ${quizSession.wrongInRun.length > 0 ? `<button onclick="startMistakeQuiz()" class="btn btn-error btn-lg">🏥 趁熱修復錯題 (${getActiveWrongIds().length})</button>` : ''}
+            <button onclick="${quizSession.mode === 'stage' ? `startStageQuiz(${quizSession.stageId})` : quizSession.mode === 'boss' ? 'startBossQuiz()' : 'startMistakeQuiz()'}" class="btn btn-primary btn-lg">再戰一次</button>
+            <button onclick="quizSession=null; render();" class="btn btn-subtle btn-lg">返回關卡列表</button>
           </div>
         </section>
 
         ${quizSession.wrongInRun.length > 0 ? `
           <section class="card card-pad stack-sm">
-            <h3 class="text-sm font-extrabold text-error" style="margin:0;">本場錯題即時複盤（已自動存入錯題庫）</h3>
+            <h3 class="text-base font-extrabold text-primary" style="margin:0;">💡 本場錯題寶藏（看懂這些就能進步！）</h3>
             ${quizSession.wrongInRun.map(w => `
-              <div class="subtle-box" style="padding:12px 14px;" class="stack-sm">
-                <div class="text-sm font-bold">${escapeHtml(w.q)}</div>
-                <div class="text-xs text-success font-bold" style="margin-top:4px;">正確答案：${escapeHtml(w.correctText)}</div>
-                <div class="text-xs text-muted" style="margin-top:3px;">${escapeHtml(w.explain)}</div>
-                <div class="text-xs text-primary font-bold" style="margin-top:3px;">💡 ${escapeHtml(w.tip)}</div>
+              <div class="subtle-box row-between" style="padding:13px 15px;">
+                <div style="flex:1; min-width:220px;">
+                  <div class="text-base font-bold">${escapeHtml(w.q)}</div>
+                  <div class="text-sm text-success font-bold" style="margin-top:4px;">正確答案：${escapeHtml(w.correctText)}</div>
+                  <div class="text-sm text-muted" style="margin-top:3px;">${escapeHtml(w.explain)}</div>
+                  <div class="text-sm text-primary font-bold" style="margin-top:3px;">💡 ${escapeHtml(w.tip)}</div>
+                </div>
+                <button onclick="speakMistake('${w.id}')" class="btn-speak">🔊 聽解析</button>
               </div>
             `).join('')}
           </section>
@@ -1322,7 +2044,7 @@ function renderQuizView() {
             ${quizSession.hearts !== null ? `<span>${'❤️'.repeat(Math.max(0, quizSession.hearts))}${'🤍'.repeat(Math.max(0, 5 - quizSession.hearts))}</span>` : ''}
             ${quizSession.combo >= 2 ? `<span class="tag tint-warning text-warning">🔥 ${quizSession.combo} 連擊</span>` : ''}
             <span class="text-muted tabular">第 ${quizSession.idx + 1} / ${quizSession.questions.length} 題</span>
-            <button onclick="quizSession=null; render();" class="btn btn-sm btn-subtle">退出</button>
+            <button onclick="stopSpeech(); quizSession=null; render();" class="btn btn-sm btn-subtle">退出</button>
           </div>
         </div>
         <div class="progress-track"><div class="progress-fill" style="width:${progressPct}%"></div></div>
@@ -1330,8 +2052,11 @@ function renderQuizView() {
 
       <section class="card card-pad stack-md">
         <div class="row-between">
-          <span class="tag tint-primary text-primary">第${q.stage}關・${typeLabel}</span>
-          ${wrongInfo && !wrongInfo.mastered ? `<span class="tag tint-warning text-warning">錯題修復中（連對 ${wrongInfo.streak || 0}/2）</span>` : ''}
+          <div class="row-wrap">
+            <span class="tag tint-primary text-primary">第${q.stage}關・${typeLabel}</span>
+            ${wrongInfo && !wrongInfo.mastered ? `<span class="tag tint-warning text-warning">錯題修復中（連對 ${wrongInfo.streak || 0}/2）</span>` : ''}
+          </div>
+          <button onclick="speakCurrentQuiz('q')" class="btn-speak">🔊 朗讀題目</button>
         </div>
 
         <h3 class="text-lg font-extrabold" style="margin:0;">${escapeHtml(q.q)}</h3>
@@ -1354,10 +2079,13 @@ function renderQuizView() {
         </div>
 
         ${quizSession.selected !== null ? `
-          <div class="${quizSession.selected === q.correctIdx ? 'tint-success' : 'tint-error'} animate-pop" style="padding:14px 16px; border-radius:14px; font-size:13px;">
-            <div class="font-extrabold">${quizSession.selected === q.correctIdx ? '✅ 答對了！幹得好！' : '❌ 答錯了！已自動收進「錯題重溫診療室」'}</div>
-            <div style="margin-top:4px;">${escapeHtml(q.explain)}</div>
-            <div class="font-bold text-primary" style="margin-top:5px;">💡 記憶提示：${escapeHtml(q.tip)}</div>
+          <div class="${quizSession.selected === q.correctIdx ? 'tint-success' : 'tint-warning'} animate-pop row-between" style="padding:15px 16px; border-radius:14px;">
+            <div class="text-sm" style="flex:1; min-width:220px;">
+              <div class="font-extrabold">${escapeHtml(quizSession.feedbackMsg)}</div>
+              <div style="margin-top:5px;">${escapeHtml(q.explain)}</div>
+              <div class="font-bold text-primary" style="margin-top:5px;">💡 記憶提示：${escapeHtml(q.tip)}</div>
+            </div>
+            <button onclick="speakCurrentQuiz('explain')" class="btn-speak">🔊 聽解析</button>
           </div>
           <div style="display:flex; justify-content:flex-end;">
             <button onclick="nextQuizQuestion()" class="btn btn-primary btn-lg">
@@ -1371,6 +2099,7 @@ function renderQuizView() {
 }
 
 function selectQuizOption(oi) {
+  stopSpeech();
   if (!quizSession || quizSession.selected !== null) return;
   const q = quizSession.questions[quizSession.idx];
   quizSession.selected = oi;
@@ -1379,12 +2108,14 @@ function selectQuizOption(oi) {
   if (isCorrect) {
     quizSession.score++;
     quizSession.combo++;
+    quizSession.feedbackMsg = '✅ ' + randomFrom(PRAISE_CORRECT);
     if (quizSession.combo > quizSession.maxCombo) quizSession.maxCombo = quizSession.combo;
     if (quizSession.combo > state.maxCombo) state.maxCombo = quizSession.combo;
     playTone('good');
-    addXp(quizSession.combo >= 3 ? 15 : 10, quizSession.combo >= 3 ? `連擊 x${quizSession.combo}！` : '');
+    addXp(quizSession.combo >= 3 ? 15 : 10, quizSession.combo >= 3 ? `連擊 x${quizSession.combo}！超專注！` : '');
   } else {
     quizSession.combo = 0;
+    quizSession.feedbackMsg = '💡 ' + randomFrom(PRAISE_GROWTH_WRONG);
     if (quizSession.hearts !== null) quizSession.hearts = Math.max(0, quizSession.hearts - 1);
     quizSession.wrongInRun.push({
       id: q.id, q: q.q, correctText: q.shuffledOptions[q.correctIdx], explain: q.explain, tip: q.tip
@@ -1396,6 +2127,7 @@ function selectQuizOption(oi) {
 }
 
 function nextQuizQuestion() {
+  stopSpeech();
   if (!quizSession) return;
   if (quizSession.idx + 1 < quizSession.questions.length) {
     quizSession.idx++;
@@ -1407,12 +2139,13 @@ function nextQuizQuestion() {
     const pct = Math.round((quizSession.score / quizSession.questions.length) * 100);
     if (quizSession.mode === 'stage') {
       const stars = pct >= 95 ? 3 : pct >= 80 ? 2 : pct >= 60 ? 1 : 0;
+      state.stageLastStudied[quizSession.stageId] = Date.now();
       if (stars > (state.stageStars[quizSession.stageId] || 0)) state.stageStars[quizSession.stageId] = stars;
       if (pct > (state.stageBest[quizSession.stageId] || 0)) state.stageBest[quizSession.stageId] = pct;
-      if (stars >= 2) { playTone('win'); addXp(30, '關卡高分通關獎勵！'); }
+      if (stars >= 2) { playTone('win'); launchConfetti(); addXp(30, '關卡高分通關獎勵！'); }
     } else if (quizSession.mode === 'boss') {
       if (pct > state.bossBest) state.bossBest = pct;
-      if (pct >= 80) { playTone('win'); addXp(60, '終極 Boss 戰榮獲狀元級表現！'); }
+      if (pct >= 80) { playTone('win'); launchConfetti(); addXp(60, '終極 Boss 戰榮獲狀元級表現！'); }
     }
     saveState();
     render();
@@ -1428,11 +2161,11 @@ function renderGamesView() {
     <div class="stack-lg animate-pop">
       <section class="card card-pad">
         <h2 class="text-lg font-extrabold" style="margin:0;">🧩 互動記憶挑戰館</h2>
-        <p class="text-sm text-muted" style="margin:4px 0 0;">透過「配對連連看」與「歷史時序排排看」強化人名、成語、措施與年份的深層記憶，每次通關獲 +45 XP！</p>
+        <p class="text-sm text-muted" style="margin:4px 0 0;">邊玩邊記人名、成語、措施與歷史先後次序，每次通關即獎 +45 XP！</p>
       </section>
 
       <section class="stack-sm">
-        <h3 class="text-sm font-extrabold text-primary" style="margin:0;">🔗 歷史配對連連看（4 大主題）</h3>
+        <h3 class="text-base font-extrabold text-primary" style="margin:0;">🔗 歷史配對連連看（4 大主題）</h3>
         <div class="grid-2">
           ${MATCH_ROUNDS.map(r => {
             const won = !!state.gamesWon[r.id];
@@ -1444,7 +2177,7 @@ function renderGamesView() {
                     ${won ? '<span class="text-xs font-bold text-success">✓ 已通關</span>' : ''}
                   </div>
                   <h4 class="text-base font-extrabold" style="margin:0;">${r.title}</h4>
-                  <p class="text-xs text-muted" style="margin:0;">${r.desc}</p>
+                  <p class="text-sm text-muted" style="margin:0;">${r.desc}</p>
                 </div>
                 <button onclick="startMatchRound('${r.id}')" class="btn btn-primary btn-block">${won ? '再玩一次' : '開始配對 →'}</button>
               </div>
@@ -1454,7 +2187,7 @@ function renderGamesView() {
       </section>
 
       <section class="stack-sm">
-        <h3 class="text-sm font-extrabold text-primary" style="margin:0;">⏳ 歷史時序排排看（3 大脈絡）</h3>
+        <h3 class="text-base font-extrabold text-primary" style="margin:0;">⏳ 歷史時序排排看（3 大脈絡）</h3>
         <div class="grid-3">
           ${TIMELINE_ROUNDS.map(r => {
             const won = !!state.gamesWon[r.id];
@@ -1465,8 +2198,8 @@ function renderGamesView() {
                     <span class="text-xs font-bold text-primary">時序排序・6 步</span>
                     ${won ? '<span class="text-xs font-bold text-success">✓ 已通關</span>' : ''}
                   </div>
-                  <h4 class="text-sm font-extrabold" style="margin:0;">${r.title}</h4>
-                  <p class="text-xs text-muted" style="margin:0;">${r.desc}</p>
+                  <h4 class="text-base font-extrabold" style="margin:0;">${r.title}</h4>
+                  <p class="text-sm text-muted" style="margin:0;">${r.desc}</p>
                 </div>
                 <button onclick="startTimelineRound('${r.id}')" class="btn btn-primary btn-block">${won ? '再挑戰一次' : '開始排序 →'}</button>
               </div>
@@ -1503,17 +2236,17 @@ function renderMatchGame() {
           <div class="text-xs font-bold text-primary">🔗 歷史配對連連看</div>
           <h2 class="text-base font-extrabold" style="margin:2px 0 0;">${s.round.title}</h2>
         </div>
-        <div class="row-wrap text-xs">
+        <div class="row-wrap text-sm">
           <span>已配對：${matchedCount} / ${total}</span>
-          <span class="text-error font-bold">失誤：${s.mistakes}</span>
+          <span class="text-muted">嘗試失誤：${s.mistakes}</span>
           <button onclick="gameView='menu'; render();" class="btn btn-sm btn-subtle">返回</button>
         </div>
       </section>
 
       ${allDone ? `
         <section class="card card-pad tint-success text-center stack-sm" style="padding:30px 20px;">
-          <div style="font-size:40px;">🎊</div>
-          <h3 class="text-lg font-extrabold" style="margin:0;">完美配對通關！</h3>
+          <div style="font-size:44px;">🎊</div>
+          <h3 class="text-lg font-extrabold" style="margin:0;">完美配對通關！記憶力超強！</h3>
           <p class="text-sm text-muted" style="margin:0;">共配對 ${total} 組，失誤次數：${s.mistakes} 次。</p>
           <div class="row-wrap" style="justify-content:center;">
             <button onclick="startMatchRound('${s.round.id}')" class="btn btn-primary">再玩一次</button>
@@ -1521,7 +2254,7 @@ function renderMatchGame() {
           </div>
         </section>
       ` : `
-        <div class="text-xs text-muted">玩法：先點左欄任一張卡片，再點右欄對應的正確答案即可配對！</div>
+        <div class="text-sm text-muted">玩法：先點左欄任一張卡片，再點右欄對應的正確答案即可配對！</div>
         <div class="grid-match">
           <div class="stack-sm">
             ${s.lefts.map(item => {
@@ -1529,7 +2262,7 @@ function renderMatchGame() {
               const isSel = s.selectedLeft === item.idx;
               const isWrong = s.wrongPair && s.wrongPair.l === item.idx;
               const cls = isMatched ? 'tint-success text-success' : isWrong ? 'tint-error animate-shake' : isSel ? 'btn-primary' : 'card';
-              return `<button onclick="pickMatchLeft(${item.idx})" ${isMatched ? 'disabled' : ''} class="${cls}" style="width:100%; min-height:62px; padding:12px; border-radius:14px; text-align:left; font-size:13px; font-weight:700;">${isMatched ? '✓ ' : ''}${escapeHtml(item.text)}</button>`;
+              return `<button onclick="pickMatchLeft(${item.idx})" ${isMatched ? 'disabled' : ''} class="${cls} text-sm" style="width:100%; min-height:66px; padding:13px; border-radius:14px; text-align:left; font-weight:700;">${isMatched ? '✓ ' : ''}${escapeHtml(item.text)}</button>`;
             }).join('')}
           </div>
           <div class="stack-sm">
@@ -1537,7 +2270,7 @@ function renderMatchGame() {
               const isMatched = !!s.matched[item.idx];
               const isWrong = s.wrongPair && s.wrongPair.r === item.idx;
               const cls = isMatched ? 'tint-success text-success' : isWrong ? 'tint-error animate-shake' : 'card';
-              return `<button onclick="pickMatchRight(${item.idx})" ${isMatched ? 'disabled' : ''} class="${cls}" style="width:100%; min-height:62px; padding:12px; border-radius:14px; text-align:left; font-size:13px;">${isMatched ? '✓ ' : ''}${escapeHtml(item.text)}</button>`;
+              return `<button onclick="pickMatchRight(${item.idx})" ${isMatched ? 'disabled' : ''} class="${cls} text-sm" style="width:100%; min-height:66px; padding:13px; border-radius:14px; text-align:left;">${isMatched ? '✓ ' : ''}${escapeHtml(item.text)}</button>`;
             }).join('')}
           </div>
         </div>
@@ -1546,17 +2279,10 @@ function renderMatchGame() {
   `;
 }
 
-function pickMatchLeft(idx) {
-  matchSession.selectedLeft = idx;
-  matchSession.wrongPair = null;
-  render();
-}
+function pickMatchLeft(idx) { matchSession.selectedLeft = idx; matchSession.wrongPair = null; render(); }
 
 function pickMatchRight(idx) {
-  if (matchSession.selectedLeft === null) {
-    showToast('請先點選左邊的題目卡片！', 'primary');
-    return;
-  }
+  if (matchSession.selectedLeft === null) { showToast('請先點選左邊的題目卡片！', 'primary'); return; }
   if (matchSession.selectedLeft === idx) {
     matchSession.matched[idx] = true;
     matchSession.selectedLeft = null;
@@ -1565,7 +2291,8 @@ function pickMatchRight(idx) {
     if (Object.keys(matchSession.matched).length === matchSession.round.pairs.length) {
       state.gamesWon[matchSession.round.id] = true;
       playTone('win');
-      addXp(45, '配對連連看通關！');
+      launchConfetti();
+      addXp(45, '配對連連看完美通關！');
     }
     render();
   } else {
@@ -1595,7 +2322,7 @@ function renderTimelineGame() {
         <div>
           <div class="text-xs font-bold text-primary">⏳ 歷史時序排排看</div>
           <h2 class="text-base font-extrabold" style="margin:2px 0 0;">${s.round.title}</h2>
-          <div class="text-xs text-muted">${s.round.desc}</div>
+          <div class="text-sm text-muted">${s.round.desc}</div>
         </div>
         <button onclick="gameView='menu'; render();" class="btn btn-sm btn-subtle">返回</button>
       </section>
@@ -1606,9 +2333,9 @@ function renderTimelineGame() {
           const bad = s.checked && item.id !== correctIds[idx];
           const cls = ok ? 'tint-success' : bad ? 'tint-error' : 'card';
           return `
-            <div class="${cls}" style="padding:12px 14px; border-radius:14px; display:flex; align-items:center; gap:12px;">
+            <div class="${cls}" style="padding:13px 15px; border-radius:14px; display:flex; align-items:center; gap:12px;">
               <span class="option-letter">${idx + 1}</span>
-              <div class="text-sm font-bold" style="flex:1;">${escapeHtml(item.text)}</div>
+              <div class="text-base font-bold" style="flex:1;">${escapeHtml(item.text)}</div>
               <div class="row-wrap" style="gap:4px;">
                 <button onclick="moveTimelineItem(${idx}, -1)" ${idx === 0 || s.allRight ? 'disabled' : ''} class="btn btn-sm btn-subtle">↑</button>
                 <button onclick="moveTimelineItem(${idx}, 1)" ${idx === s.order.length - 1 || s.allRight ? 'disabled' : ''} class="btn btn-sm btn-subtle">↓</button>
@@ -1620,7 +2347,7 @@ function renderTimelineGame() {
 
       ${s.allRight ? `
         <section class="tint-success card-pad text-center stack-sm" style="border-radius:16px;">
-          <div class="text-base font-extrabold text-success">🎉 時序完全正確！你已掌握這段歷史脈絡！</div>
+          <div class="text-lg font-extrabold text-success">🎉 時序完全正確！你對這段歷史脈絡瞭如指掌！</div>
           <div class="row-wrap" style="justify-content:center;">
             <button onclick="startTimelineRound('${s.round.id}')" class="btn btn-primary">再排一次</button>
             <button onclick="gameView='menu'; render();" class="btn btn-subtle">回小遊戲選單</button>
@@ -1628,7 +2355,7 @@ function renderTimelineGame() {
         </section>
       ` : `
         <div class="row-between">
-          <span class="text-xs text-muted">${s.checked ? '紅色項目位置尚未正確，用 ↑ ↓ 調整後再核對！' : '由最早發生（1）排到最遲發生（6）'}</span>
+          <span class="text-sm text-muted">${s.checked ? '紅色項目位置微調一下就全對啦，加油！' : '由最早發生（1）排到最遲發生（6）'}</span>
           <button onclick="checkTimelineOrder()" class="btn btn-primary btn-lg">核對順序 ✓</button>
         </div>
       `}
@@ -1653,15 +2380,16 @@ function checkTimelineOrder() {
   if (ok) {
     state.gamesWon[timelineSession.round.id] = true;
     playTone('win');
+    launchConfetti();
     addXp(45, '歷史時序排排看全對！');
   } else {
     playTone('bad');
-    showToast('有幾步順序還未對，再調整看看！', 'error');
+    showToast('已經好接近啦！調整紅色幾步的位置再試試 💪', 'primary');
   }
   render();
 }
 
-// -------------------- VIEW 6: MISTAKE CLINIC --------------------
+// -------------------- VIEW 6: MISTAKE CLINIC WITH VOICE --------------------
 function renderMistakesView() {
   const activeIds = getActiveWrongIds();
   const healedIds = getHealedWrongIds();
@@ -1681,9 +2409,9 @@ function renderMistakesView() {
     <div class="stack-lg animate-pop">
       <section class="card card-pad row-between">
         <div class="stack-sm" style="flex:1; min-width:240px;">
-          <h2 class="text-lg font-extrabold" style="margin:0;">🏥 錯題重溫診療室</h2>
-          <p class="text-xs text-muted" style="margin:0;">凡在任何測驗或引導小檢查答錯的題目皆自動收錄於此。在特訓中<strong>連續答對 2 次</strong>即可成功修復畢業並獲 +25 XP！</p>
-          ${weakestStage ? `<div class="text-xs font-bold text-error">📌 診斷建議：目前最需加強 <strong>${weakestStage.code}・${weakestStage.title}</strong>（${maxErr} 條錯題）</div>` : ''}
+          <h2 class="text-lg font-extrabold" style="margin:0;">🏥 錯題重溫診療室（變強秘密基地）</h2>
+          <p class="text-sm text-muted" style="margin:0;">錯題是最寶貴的加分機會！在特訓中<strong>連續答對 2 次</strong>即可成功修復畢業並獲 +25 XP！點「🔊」還可以聽真人朗讀解析。</p>
+          ${weakestStage ? `<div class="text-sm font-bold text-primary">📌 貼心診斷：目前最值得先攻克 <strong>${weakestStage.code}・${weakestStage.title}</strong>（${maxErr} 條錯題）</div>` : ''}
         </div>
         <div class="row-wrap">
           <button onclick="startMistakeQuiz()" ${activeIds.length === 0 ? 'disabled' : ''} class="btn btn-primary btn-lg">🚑 開始錯題修復特訓 (${activeIds.length})</button>
@@ -1692,12 +2420,12 @@ function renderMistakesView() {
       </section>
 
       <section class="stack-sm">
-        <h3 class="text-sm font-extrabold text-error" style="margin:0;">待修復錯題（${activeIds.length} 條）</h3>
+        <h3 class="text-base font-extrabold text-error" style="margin:0;">待修復錯題（${activeIds.length} 條）</h3>
         ${activeIds.length === 0 ? `
           <div class="card card-pad text-center stack-sm" style="padding:36px 20px;">
-            <div style="font-size:34px;">✨</div>
-            <div class="text-base font-extrabold">目前沒有待修復的錯題！</div>
-            <div class="text-xs text-muted">去「闖關測驗」或「Boss 戰」挑戰自己，任何答錯的題目都會自動出現在這裡讓你反覆重溫。</div>
+            <div style="font-size:38px;">✨</div>
+            <div class="text-lg font-extrabold">好厲害！目前沒有待修復的錯題！</div>
+            <div class="text-sm text-muted">去「闖關測驗」或「Boss 戰」挑戰自己，任何需要加強的題目都會自動收錄在這裡。</div>
           </div>
         ` : activeIds.map(qid => {
           const q = findQuestionById(qid);
@@ -1709,14 +2437,15 @@ function renderMistakesView() {
                 <span class="tag tint-error text-error">第${q.stage}關・曾錯 ${info.count} 次</span>
                 <div class="row-wrap">
                   <span class="text-warning font-bold">修復進度：連對 ${info.streak || 0}/2</span>
+                  <button onclick="speakMistake('${qid}')" class="btn-speak">🔊 聽題與解析</button>
                   <button onclick="markWrongMastered('${qid}')" class="btn btn-sm btn-subtle">標記已掌握</button>
                 </div>
               </div>
-              <div class="text-sm font-extrabold">${escapeHtml(q.q)}</div>
-              <div class="tint-success" style="padding:12px 14px; border-radius:12px; font-size:13px;">
-                <div class="font-bold text-success">正確答案：${escapeHtml(q.options[q.answer])}</div>
-                <div style="margin-top:3px;">${escapeHtml(q.explain)}</div>
-                <div class="text-primary font-bold" style="margin-top:4px;">💡 ${escapeHtml(q.tip)}</div>
+              <div class="text-base font-extrabold">${escapeHtml(q.q)}</div>
+              <div class="tint-success" style="padding:13px 15px; border-radius:12px;">
+                <div class="text-sm font-bold text-success">正確答案：${escapeHtml(q.options[q.answer])}</div>
+                <div class="text-sm" style="margin-top:4px;">${escapeHtml(q.explain)}</div>
+                <div class="text-sm text-primary font-bold" style="margin-top:4px;">💡 ${escapeHtml(q.tip)}</div>
               </div>
             </article>
           `;
@@ -1725,13 +2454,13 @@ function renderMistakesView() {
 
       ${healedIds.length > 0 ? `
         <section class="stack-sm">
-          <h3 class="text-sm font-extrabold text-success" style="margin:0;">✅ 已修復畢業紀錄（${healedIds.length} 條）</h3>
+          <h3 class="text-base font-extrabold text-success" style="margin:0;">✅ 已成功克服畢業（${healedIds.length} 條）</h3>
           ${healedIds.map(qid => {
             const q = findQuestionById(qid);
             if (!q) return '';
             return `
-              <div class="subtle-box row-between" style="padding:11px 14px; font-size:13px;">
-                <div style="flex:1; min-width:0;"><strong class="text-success">[第${q.stage}關]</strong> ${escapeHtml(q.q)}</div>
+              <div class="subtle-box row-between" style="padding:12px 15px;">
+                <div class="text-sm" style="flex:1; min-width:0;"><strong class="text-success">[第${q.stage}關]</strong> ${escapeHtml(q.q)}</div>
                 <button onclick="reopenWrong('${qid}')" class="btn btn-sm btn-subtle">再加入重溫</button>
               </div>
             `;
@@ -1745,6 +2474,7 @@ function renderMistakesView() {
 function markWrongMastered(qid) {
   if (state.wrongBank[qid]) {
     state.wrongBank[qid].mastered = true;
+    state.daily.healedToday = (state.daily.healedToday || 0) + 1;
     playTone('good');
     saveState();
     render();
@@ -1761,8 +2491,11 @@ function reopenWrong(qid) {
 }
 
 // =========================================================================
-// 5. BOOTSTRAP
+// 8. BOOTSTRAP
 // =========================================================================
+if ('speechSynthesis' in window) {
+  window.speechSynthesis.onvoiceschanged = () => {};
+}
 initTheme();
 rebuildFlashcardQueue();
 updateHud();
