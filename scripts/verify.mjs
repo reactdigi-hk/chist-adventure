@@ -1,0 +1,67 @@
+import fs from 'fs';
+import path from 'path';
+import assert from 'assert';
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
+const root = process.cwd();
+
+// 1. Validate JS syntax for data.js and app.js
+const dataJs = fs.readFileSync(path.join(root, 'data.js'), 'utf8');
+const appJs = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+new Function(dataJs);
+new Function(appJs);
+console.log('✓ Frontend JS syntax (data.js & app.js) OK');
+
+// 2. Validate curriculum integrity
+const data = new Function(
+  dataJs + '\nreturn { STAGES, FLASHCARDS, QUIZ_BANK, MATCH_ROUNDS, TIMELINE_ROUNDS, BADGES, STUDY_PLAN_7DAYS };'
+)();
+assert.strictEqual(data.STAGES.length, 6, 'Expected 6 stages');
+assert.strictEqual(data.FLASHCARDS.length, 42, 'Expected 42 flashcards');
+assert.strictEqual(data.QUIZ_BANK.length, 66, 'Expected 66 quiz questions');
+assert.strictEqual(data.STUDY_PLAN_7DAYS.length, 7, 'Expected 7-day study plan');
+for (const q of data.QUIZ_BANK) {
+  assert(q.answer >= 0 && q.answer < q.options.length, `Invalid answer index in ${q.id}`);
+}
+console.log('✓ Curriculum integrity (6 stages, 42 flashcards, 66 questions) OK');
+
+// 3. Validate Vercel Serverless APIs
+const healthHandler = require(path.join(root, 'api/health.js'));
+const progressHandler = require(path.join(root, 'api/progress.js'));
+
+function makeMockRes() {
+  const out = { statusCode: 200, headers: {}, body: null };
+  out.setHeader = (k, v) => { out.headers[k] = v; };
+  out.status = (c) => { out.statusCode = c; return out; };
+  out.json = (obj) => { out.body = obj; return out; };
+  return out;
+}
+
+// Test /api/health without env vars
+delete process.env.SUPABASE_URL;
+delete process.env.SUPABASE_ANON_KEY;
+delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+const resHealth = makeMockRes();
+healthHandler({ method: 'GET' }, resHealth);
+assert.strictEqual(resHealth.statusCode, 200);
+assert.strictEqual(resHealth.body.cloudEnabled, false);
+console.log('✓ /api/health local fallback mode OK');
+
+const resProgressNoEnv = makeMockRes();
+await progressHandler({ method: 'GET', query: { code: 'ming' } }, resProgressNoEnv);
+assert.strictEqual(resProgressNoEnv.statusCode, 503);
+assert.strictEqual(resProgressNoEnv.body.error, 'cloud_not_configured');
+console.log('✓ /api/progress graceful 503 when Supabase not configured OK');
+
+// Test /api/health with env vars
+process.env.SUPABASE_URL = 'https://demo.supabase.co';
+process.env.SUPABASE_ANON_KEY = 'demo-anon-key';
+const resHealthCloud = makeMockRes();
+healthHandler({ method: 'GET' }, resHealthCloud);
+assert.strictEqual(resHealthCloud.body.cloudEnabled, true);
+assert.strictEqual(resHealthCloud.body.provider, 'supabase');
+console.log('✓ /api/health cloud enabled detection OK');
+
+console.log('\nALL CHECKS PASSED!');

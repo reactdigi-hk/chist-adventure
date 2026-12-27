@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中史大冒險｜春秋戰國至兩漢・遊戲化溫習系統</title>
+  <meta name="description" content="涵蓋百家爭鳴、春秋戰國人物、秦朝統一與統治、楚漢相爭、漢武帝文治武功及東漢興衰的遊戲化中史學習計劃、錯題重溫與雲端同步系統。" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="header-top">
+        <div class="brand">
+          <div class="brand-seal" aria-hidden="true">史</div>
+          <div>
+            <h1 class="brand-title">中史大冒險｜春秋戰國至兩漢</h1>
+            <div class="brand-meta">
+              <span id="hud-rank" class="font-bold text-primary">📜 書童 Lv.1</span>
+              <span>•</span>
+              <span id="hud-xp" class="tabular">0 XP</span>
+              <span>•</span>
+              <span id="hud-stars" class="tabular">★ 0 / 18</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <button id="btn-cloud-sync" onclick="openCloudModal()" class="btn btn-sm btn-subtle" title="登入學習代號，跨裝置雲端同步進度">
+            ☁️ 登入同步
+          </button>
+          <button id="btn-quick-mistakes" onclick="switchTab('mistakes')" class="btn btn-sm btn-error">
+            <span>錯題</span>
+            <span id="hud-wrong-count" class="count-pill">0</span>
+          </button>
+          <button id="btn-sound-toggle" onclick="toggleSound()" class="btn btn-sm btn-subtle" title="開關音效">🔊</button>
+          <button id="btn-theme-toggle" onclick="toggleTheme()" class="btn btn-sm btn-subtle" title="切換日間／夜間模式">🌙</button>
+        </div>
+      </div>
+
+      <div class="xp-row">
+        <div class="progress-track">
+          <div id="hud-xp-bar" class="progress-fill" style="width:0%"></div>
+        </div>
+        <span id="hud-next-rank" class="text-xs text-muted tabular">距「童生」尚欠 120 XP</span>
+      </div>
+
+      <nav class="nav-tabs" aria-label="主要導覽">
+        <button data-tab="map" onclick="switchTab('map')" class="nav-tab active">🗺️ 學習地圖</button>
+        <button data-tab="guide" onclick="switchTab('guide')" class="nav-tab">🧭 引導學習</button>
+        <button data-tab="flashcards" onclick="switchTab('flashcards')" class="nav-tab">🃏 反覆閃卡</button>
+        <button data-tab="quiz" onclick="switchTab('quiz')" class="nav-tab">⚔️ 闖關測驗</button>
+        <button data-tab="games" onclick="switchTab('games')" class="nav-tab">🧩 記憶小遊戲</button>
+        <button data-tab="mistakes" onclick="switchTab('mistakes')" class="nav-tab">🏥 錯題重溫</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="app-root" class="container app-main"></main>
+
+  <div id="modal-root"></div>
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/data.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
