@@ -1514,35 +1514,59 @@ function renderMapView() {
           const nextRecId = (STAGES.find(s => (state.stageStars[s.id] || 0) < 2) || STAGES[0]).id;
 
           if (mapViewMode === 'trail') {
+            const units = [
+              { title: '第一單元：春秋戰國', sub: '百家爭鳴・風雲人物與成語', bannerCls: 'duo-unit-green', stoneCls: 'duo-stone-green', ids: [1, 2], icons: ['📜', '⚔️'] },
+              { title: '第二單元：大秦帝國與楚漢', sub: '統一六國・中央集權・楚漢相爭', bannerCls: 'duo-unit-blue', stoneCls: 'duo-stone-blue', ids: [3, 4], icons: ['🏯', '🔥'] },
+              { title: '第三單元：兩漢盛世與興衰', sub: '漢武文治武功・東漢戚宦與黃巾', bannerCls: 'duo-unit-gold', stoneCls: 'duo-stone-gold', ids: [5, 6], icons: ['🐎', '👑'] }
+            ];
+            const shortNames = ['百家爭鳴', '風雲人物', '大秦統一', '楚漢相爭', '漢武盛世', '東漢衰亡'];
+
             return `
-              <div class="quest-trail-wrap">
-                <div class="quest-nodes-grid">
-                  ${STAGES.map(s => {
-                    const stars = state.stageStars[s.id] || 0;
-                    const isSel = s.id === activeStage.id;
-                    const isCur = s.id === nextRecId;
-                    const isDue = dueStages.some(d => d.stage.id === s.id);
-                    const medClass = stars >= 2 ? 'done' : isCur ? 'current' : '';
-                    return `
-                      <button onclick="selectMapStage(${s.id})" class="quest-node-btn ${isSel ? 'selected' : ''}">
-                        <div class="quest-medallion ${medClass}">
-                          <span>${['一','二','三','四','五','六'][s.id - 1]}</span>
-                          ${isDue ? '<span class="quest-due-dot">重溫</span>' : ''}
-                        </div>
-                        <div class="text-xs font-extrabold">${s.era}</div>
-                        <div class="text-xs text-muted font-bold" style="line-height:1.3;">${['百家爭鳴','風雲人物','大秦統一','楚漢相爭','漢武盛世','東漢衰亡'][s.id - 1] || s.title}</div>
-                        <div class="star-text ${stars > 0 ? 'text-warning' : 'text-muted'}" style="font-size:13px;">${[1,2,3].map(n => n <= stars ? '★' : '☆').join('')}</div>
-                      </button>
-                    `;
-                  }).join('')}
-                </div>
+              <div class="stack-md">
+                ${units.map(u => `
+                  <div class="stack-sm">
+                    <div class="duo-unit-banner ${u.bannerCls}">
+                      <div>
+                        <div class="text-xs font-extrabold" style="opacity:0.92;">${u.sub}</div>
+                        <div class="text-base font-extrabold">${u.title}</div>
+                      </div>
+                      <span class="text-xs font-extrabold" style="background:rgba(255,255,255,0.22); padding:4px 10px; border-radius:999px;">
+                        ${u.ids.map(id => STAGES.find(x => x.id === id).pages).join(' / ')}
+                      </span>
+                    </div>
+                    <div class="duo-path-lane">
+                      ${u.ids.map((sid, localIdx) => {
+                        const s = STAGES.find(x => x.id === sid);
+                        const stars = state.stageStars[s.id] || 0;
+                        const isSel = s.id === activeStage.id;
+                        const isCur = s.id === nextRecId;
+                        const isDue = dueStages.some(d => d.stage.id === s.id);
+                        const stoneTone = stars >= 2 ? 'duo-stone-done' : u.stoneCls;
+                        const offsetCls = localIdx % 2 === 0 ? 'offset-left' : 'offset-right';
+                        return `
+                          <div class="duo-step-wrap ${offsetCls}" style="${isCur ? 'margin-top:26px;' : ''}">
+                            ${isCur ? '<div class="duo-start-bubble">開始挑戰！</div>' : ''}
+                            <button onclick="selectMapStage(${s.id})" class="duo-stone-btn ${stoneTone} ${isSel ? 'selected-ring' : ''}" aria-label="${s.code} ${s.title}">
+                              <span>${stars >= 2 ? '★' : u.icons[localIdx]}</span>
+                              ${isDue ? '<span class="quest-due-dot">重溫</span>' : ''}
+                            </button>
+                            <div class="text-center">
+                              <div class="text-xs font-extrabold">${s.code}・${shortNames[s.id - 1]}</div>
+                              <div class="star-text ${stars > 0 ? 'text-warning' : 'text-muted'}" style="font-size:13px;">${[1,2,3].map(n => n <= stars ? '★' : '☆').join('')}</div>
+                            </div>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                `).join('')}
               </div>
 
-              <!-- Focused Stage Action Card (1 Clear Primary CTA + Calm Secondary Actions) -->
-              <div class="tint-primary card-pad stack-sm" style="border-radius:16px;">
+              <!-- Focused Stage Launch Card (Duolingo Tactile Action Box) -->
+              <div class="tint-sky card-pad stack-sm" style="border-radius:18px;">
                 <div class="row-between">
                   <div class="row-wrap">
-                    <span class="tag btn-primary">${activeStage.code}</span>
+                    <span class="tag btn-sky">${activeStage.code}</span>
                     <span class="text-xs font-bold text-muted">${activeStage.era}・課本 ${activeStage.pages}</span>
                   </div>
                   <span class="star-text font-bold ${selStars > 0 ? 'text-warning' : 'text-muted'}">${[1,2,3].map(n => n <= selStars ? '★' : '☆').join('')}</span>
@@ -1554,11 +1578,11 @@ function renderMapView() {
                   <span>⚔️ 最高分：${selBest !== undefined ? selBest + '%' : '未測驗'}</span>
                   ${selWrong > 0 ? `<span class="text-error font-bold">🏥 待修錯題：${selWrong} 條</span>` : `<span class="text-success font-bold">✓ 無待修錯題</span>`}
                 </div>
-                <div class="row-wrap" style="padding-top:4px;">
+                <div class="row-wrap" style="padding-top:6px;">
                   <button onclick="${selStepsDone < activeStage.steps.length ? `openGuide(${activeStage.id}, ${selStepsDone})` : `startStageQuiz(${activeStage.id})`}" class="btn btn-primary btn-lg">
-                    ${selStepsDone < activeStage.steps.length ? '🧭 開始引導學習 →' : '⚔️ 開始闖關測驗 →'}
+                    ${selStepsDone < activeStage.steps.length ? '🧭 開始引導學習！' : '⚔️ 開始闖關測驗！'}
                   </button>
-                  ${selStepsDone < activeStage.steps.length ? `<button onclick="startStageQuiz(${activeStage.id})" class="btn btn-subtle">⚔️ 直接測驗</button>` : `<button onclick="openGuide(${activeStage.id}, 0)" class="btn btn-subtle">🧭 重溫要點</button>`}
+                  ${selStepsDone < activeStage.steps.length ? `<button onclick="startStageQuiz(${activeStage.id})" class="btn btn-sky">⚔️ 直接測驗</button>` : `<button onclick="openGuide(${activeStage.id}, 0)" class="btn btn-sky">🧭 重溫要點</button>`}
                   <button onclick="openFlashcardsForStage(${activeStage.id})" class="btn btn-subtle">🃏 語音閃卡</button>
                 </div>
               </div>

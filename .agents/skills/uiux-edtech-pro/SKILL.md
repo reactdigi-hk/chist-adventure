@@ -4,46 +4,32 @@ description: High-craft UI/UX design system and auto-evolving workflow for educa
 ---
 # UI/UX EdTech Pro — High-Craft Design & Auto-Evolving Skill
 
-Use this skill whenever designing, building, or polishing the UI/UX of a web application—especially gamified learning apps, study platforms, dashboards, and mobile-first tools for Hong Kong / Traditional Chinese learners and families.
-
 ## 1. Auto-Evolving User Preferences Loop (CRITICAL)
-
-Whenever the user provides **any new UI/UX preference, design feedback, visual taste, or behavioral rule**:
-
-1. Apply the requested improvement to the active codebase immediately.
-2. Call `update_skill` on `uiux-edtech-pro` to record the new rule cleanly under **Section 7: User Preferences & Learned Rules** below.
-3. Briefly confirm to the user that the preference has been saved into `uiux-edtech-pro` so future updates and projects will follow it automatically.
+Whenever the user shares any new UI/UX preference, immediately apply it AND call `update_skill` on `uiux-edtech-pro` to record it under Section 7.
 
 ## 2. Information Architecture & Uncluttered Navigation
+- Calm 3-action top header; fixed 5-tab mobile bottom nav (`< 768px`) and segmented desktop top nav (`>= 768px`).
+- One clear Primary CTA per card; zero over-nested cards.
 
-- **Calm, Low-Noise Top Bar**: Keep the top bar focused on Brand/Avatar + essential status (Rank, XP, Streak) on the left and at most **3–4 clean actions** on the right (Focus Timer, Display/Audio/Reminder Settings Drawer, Cloud Sync).
-- **Mobile-First Bottom Navigation (`< 768px`)**: Fixed, thumb-friendly Bottom Navigation Bar (`height >= 60px`, respecting `env(safe-area-inset-bottom)`) with clear icon + short 2-character Chinese label and count badge. Desktop (`>= 768px`) uses a clean top pill navigation bar.
-- **One Primary CTA per Card** and **Zero Over-Nested Cards**.
-
-## 3. Eye-Care Typography & Color System
-
-- **Dynamic 3-Tier Font Scaling** (`標準 / 大字 / 特大`, defaulting to `large`).
-- **Warm Eye-Care Light Mode + Calm Dark Mode** with WCAG AA contrast (`>= 4.5:1`) and `44px–52px` touch targets.
+## 3. Duolingo Lively Gamified Aesthetic & Eye-Care Typography
+- Tactile 3D chunky pressable buttons (`border-bottom: 4px solid ...` depressing on active).
+- Vibrant high-contrast palette: Feather Green (`#58cc02` / `#46a302`), Sky Blue (`#1cb0f6` / `#1899d6`), Sun Gold (`#ff9600` / `#ffc800`), Friendly Coral (`#ff4b4b`), clean `#f7f9fc` light canvas & `#131f24` dark canvas.
+- Glossy progress bars; 3-tier dynamic font scaling (`標準 / 大字 / 特大`, defaulting to `large`).
 
 ## 4. Visual Gamification & Learning Flow
-
-- **Visual SVG Quest Trail** with glowing milestone medallions + interactive stage preview card.
-- **Progressive Disclosure** in study mode (step-by-step cards, active recall cloze masking, micro-checks).
-- **Positive Education & Growth Mindset** feedback, Daily Streak, 3 Daily Quests + Celebration Chest, and Companion Avatars.
+- Duolingo-style colorful Era Unit banners + zigzag 3D circular stepping-stone quest trail with bouncing "開始！" callout bubble + Focused Stage Action Card.
+- Positive education growth-mindset feedback, Daily Streak, 3 Daily Quests + Chest, Companion Avatars.
 
 ## 5. Multisensory & Habit-Forming Ergonomics
-
-- **Built-In Free Voice Read-Aloud (Web Speech API)** supporting Cantonese (`zh-HK`) and Mandarin (`zh-TW`) with speed control.
-- **Persistent Focus Timer** (`5 / 10 / 15 / 25 min`) and **Return-to-Review Reminders** (Ebbinghaus badges, `.ics` daily calendar file, parent WhatsApp encouragement message).
+- Web Speech API Cantonese/Mandarin read-aloud, persistent Focus Timer, Ebbinghaus due-review badges, `.ics` calendar reminder, parent WhatsApp encouragement copy.
 
 ## 6. Mandatory Visual QA Checklist
-
-- Verify automated tests and inspect both Desktop (~1280px) and Mobile (~390px) viewports in browser before deploying.
+- Run `npm test` and inspect Desktop (~1280px) & Mobile (~390px) viewports in browser before deploying.
 
 ## 7. User Preferences & Learned Rules
-
+- **Visual Style (User Favorite)**: **Duolingo 活潑遊戲風** — vibrant Feather Green (`#58cc02`) + Sky Blue (`#1cb0f6`) + Sun Gold (`#ffc800`), tactile 3D chunky pressable buttons, glossy progress bars, colorful unit banners, zigzag stepping-stone quest trail.
 - **Language & Tone**: Traditional Chinese (Hong Kong phrasing, warm positive-education tone).
-- **Typography**: Larger default text (`large`) with user-selectable font sizes (`標準 / 大字 / 特大`).
+- **Typography**: Larger default text (`large`) with easy user-selectable font sizes (`標準 / 大字 / 特大`).
 - **Multisensory Memory**: Text-to-speech read-aloud (Cantonese default + Mandarin option).
 - **Focus & Return Habits**: Built-in focus timer + return-to-review reminders (`.ics` daily calendar, forgetting-curve prompts, parent encouragement sharing).
 - **Motivation**: Positive education framing, gamified progression, daily micro-goals, and mistake-recovery reinforcement.
