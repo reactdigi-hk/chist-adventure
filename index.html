@@ -2,53 +2,43 @@
 <html lang="zh-Hant" data-font-size="large">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>中史大冒險｜春秋戰國至兩漢・遊戲化溫習系統</title>
   <meta name="description" content="涵蓋百家爭鳴、春秋戰國人物、秦朝統一與統治、楚漢相爭、漢武帝文治武功及東漢興衰的遊戲化中史學習計劃、真人語音朗讀、專注計時器、錯題重溫與雲端同步系統。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23c2410c'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-size='36' font-weight='800' font-family='sans-serif'%3E%E5%8F%B2%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="app-header">
     <div class="container header-inner">
+      <!-- Clean, uncluttered top bar (max 3 calm actions) -->
       <div class="header-top">
         <div class="brand">
-          <button id="hud-avatar-btn" onclick="openToolsModal('companion')" class="brand-seal" title="切換學習小夥伴頭像">🦉</button>
-          <div>
-            <h1 class="brand-title">中史大冒險｜春秋戰國至兩漢</h1>
+          <button id="hud-avatar-btn" onclick="openToolsModal('companion')" class="brand-seal" title="切換打氣小夥伴">🦉</button>
+          <div style="min-width:0;">
+            <h1 class="brand-title">中史大冒險</h1>
             <div class="brand-meta">
-              <span id="hud-rank" class="font-bold text-primary">📜 書童 Lv.1</span>
+              <span id="hud-rank" class="font-bold text-primary">📜 書童</span>
               <span>•</span>
-              <span id="hud-xp" class="tabular">0 XP</span>
+              <span id="hud-xp" class="tabular font-bold">0 XP</span>
               <span>•</span>
-              <span id="hud-streak" class="tabular font-bold text-warning">🔥 連續 1 日</span>
-              <span>•</span>
-              <span id="hud-stars" class="tabular">★ 0 / 18</span>
+              <span id="hud-streak" class="tabular font-bold text-warning">🔥 1日</span>
+              <span class="hide-xs">•</span>
+              <span id="hud-stars" class="hide-xs tabular">★ 0/18</span>
             </div>
           </div>
         </div>
 
         <div class="hud-actions">
-          <!-- 三段字體大小選擇 -->
-          <div class="font-switcher" role="group" aria-label="字體大小選擇">
-            <button data-size="normal" onclick="setFontSize('normal')" class="font-btn" title="標準字體">標準</button>
-            <button data-size="large" onclick="setFontSize('large')" class="font-btn active" title="大字體（推薦）">大字</button>
-            <button data-size="xlarge" onclick="setFontSize('xlarge')" class="font-btn" title="特大字體">特大</button>
-          </div>
-
-          <button id="btn-timer-open" onclick="openToolsModal('timer')" class="btn btn-sm btn-subtle" title="專注計時器與語音設定">
-            ⏱️ 計時器
+          <button id="btn-timer-open" onclick="openToolsModal('timer')" class="btn btn-sm btn-subtle" title="專注溫習計時器">
+            ⏱️ <span class="hide-xs">計時</span>
           </button>
-          <button id="btn-remind-open" onclick="openToolsModal('reminder')" class="btn btn-sm btn-subtle" title="設定回來重溫提醒">
-            🔔 提醒
+          <button id="btn-display-open" onclick="openToolsModal('display')" class="btn btn-sm btn-subtle" title="字體大小、語音朗讀、提醒與夜間模式">
+            Aa <span class="hide-xs">設定</span>
           </button>
-          <button id="btn-cloud-sync" onclick="openCloudModal()" class="btn btn-sm btn-subtle" title="登入學習代號，跨裝置雲端同步進度">
-            ☁️ 登入同步
+          <button id="btn-cloud-sync" onclick="openCloudModal()" class="btn btn-sm btn-subtle" title="學習代號雲端同步">
+            ☁️ <span class="hide-xs">同步</span>
           </button>
-          <button id="btn-quick-mistakes" onclick="switchTab('mistakes')" class="btn btn-sm btn-error">
-            <span>錯題</span>
-            <span id="hud-wrong-count" class="count-pill">0</span>
-          </button>
-          <button id="btn-theme-toggle" onclick="toggleTheme()" class="btn btn-sm btn-subtle" title="切換日間／夜間模式">🌙</button>
         </div>
       </div>
 
@@ -59,21 +49,24 @@
         <span id="hud-next-rank" class="text-xs text-muted tabular">距「童生」尚欠 120 XP</span>
       </div>
 
-      <nav class="nav-tabs" aria-label="主要導覽">
+      <!-- Desktop Segmented Top Navigation (>= 768px) -->
+      <nav class="desktop-nav" aria-label="主要導覽">
         <button data-tab="map" onclick="switchTab('map')" class="nav-tab active">🗺️ 學習地圖</button>
         <button data-tab="guide" onclick="switchTab('guide')" class="nav-tab">🧭 引導學習</button>
-        <button data-tab="flashcards" onclick="switchTab('flashcards')" class="nav-tab">🃏 反覆閃卡</button>
+        <button data-tab="flashcards" onclick="switchTab('flashcards')" class="nav-tab">🃏 語音閃卡</button>
         <button data-tab="quiz" onclick="switchTab('quiz')" class="nav-tab">⚔️ 闖關測驗</button>
-        <button data-tab="games" onclick="switchTab('games')" class="nav-tab">🧩 記憶小遊戲</button>
-        <button data-tab="mistakes" onclick="switchTab('mistakes')" class="nav-tab">🏥 錯題重溫</button>
+        <button data-tab="games" onclick="switchTab('games')" class="nav-tab">🧩 記憶遊戲</button>
+        <button data-tab="mistakes" onclick="switchTab('mistakes')" class="nav-tab">
+          🏥 錯題室 <span id="hud-wrong-count" class="count-pill">0</span>
+        </button>
       </nav>
     </div>
 
-    <!-- 專注計時器懸浮條（計時進行中或暫停時跨頁顯示） -->
+    <!-- Persistent Focus Timer Bar -->
     <div id="timer-strip" class="timer-strip" style="display:none;">
       <div class="container timer-strip-inner">
         <div class="row-wrap">
-          <span class="font-bold">⏱️ 專注溫習計時：</span>
+          <span class="font-bold">⏱️ 專注計時：</span>
           <span id="timer-strip-clock" class="timer-clock">15:00</span>
           <span id="timer-strip-status" class="text-xs text-muted">專注中・加油！</span>
         </div>
@@ -86,6 +79,26 @@
   </header>
 
   <main id="app-root" class="container app-main"></main>
+
+  <!-- Mobile Thumb-Friendly Bottom Navigation Bar (< 768px) -->
+  <nav class="mobile-bottom-nav" aria-label="手機底部導覽">
+    <button data-tab="map" onclick="switchTab('map')" class="bottom-nav-item active">
+      <span class="b-icon">🗺️</span><span>地圖</span>
+    </button>
+    <button data-tab="guide" onclick="switchTab('guide')" class="bottom-nav-item">
+      <span class="b-icon">🧭</span><span>學習</span>
+    </button>
+    <button data-tab="flashcards" onclick="switchTab('flashcards')" class="bottom-nav-item">
+      <span class="b-icon">🃏</span><span>閃卡</span>
+    </button>
+    <button data-tab="quiz" onclick="switchTab('quiz')" class="bottom-nav-item">
+      <span class="b-icon">⚔️</span><span>測驗</span>
+    </button>
+    <button data-tab="mistakes" onclick="switchTab('mistakes')" class="bottom-nav-item">
+      <span class="b-icon">🏥</span><span>錯題</span>
+      <span id="mobile-wrong-badge" class="bottom-nav-badge" style="display:none;">0</span>
+    </button>
+  </nav>
 
   <div id="modal-root"></div>
   <div id="toast-container" class="toast-container"></div>

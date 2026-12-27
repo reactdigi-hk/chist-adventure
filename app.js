@@ -91,6 +91,8 @@ let timerState = {
 };
 
 let currentTab = 'map';
+let selectedMapStageId = null;
+let mapViewMode = 'trail'; // 'trail' | 'list'
 let guideStageId = 1;
 let guideStepIdx = 0;
 let maskKeywords = false;
@@ -110,7 +112,7 @@ let timelineSession = null;
 // Modals: null | 'cloud' | 'tools'
 let activeModal = null;
 let cloudModalTab = 'account'; // 'account' | 'leaderboard'
-let toolsModalTab = 'timer';   // 'timer' | 'speech' | 'reminder' | 'companion'
+let toolsModalTab = 'display'; // 'display' | 'timer' | 'speech' | 'reminder' | 'companion'
 let leaderboardCache = null;
 let leaderboardLoading = false;
 
@@ -165,6 +167,7 @@ function setFontSize(size) {
   document.documentElement.setAttribute('data-font-size', size);
   try { localStorage.setItem(FONT_SIZE_KEY, size); } catch (e) {}
   updateHud();
+  if (activeModal === 'tools') renderModal();
   const label = size === 'xlarge' ? '特大字體' : size === 'large' ? '大字體' : '標準字體';
   showToast(`已切換至「${label}」`, 'primary');
 }
@@ -224,6 +227,7 @@ function toggleTheme() {
   const isDark = document.documentElement.classList.toggle('dark');
   try { localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light'); } catch (e) {}
   updateHud();
+  if (activeModal === 'tools') renderModal();
 }
 
 let audioCtx = null;
@@ -437,7 +441,7 @@ function updateTimerStrip() {
   if (!timerState.active) {
     if (strip) strip.style.display = 'none';
     if (openBtn) {
-      openBtn.textContent = '⏱️ 計時器';
+      openBtn.innerHTML = '⏱️ <span class="hide-xs">計時</span>';
       openBtn.className = 'btn btn-sm btn-subtle';
     }
     return;
@@ -938,25 +942,59 @@ function renderModal() {
 }
 
 function renderToolsModal() {
+  const isDark = document.documentElement.classList.contains('dark');
   return `
     <div class="modal-backdrop" onclick="if(event.target===this) closeAllModals()">
-      <div class="modal-panel stack-md animate-pop" role="dialog" aria-modal="true" aria-label="學習助手與設定">
+      <div class="modal-panel stack-md animate-pop" role="dialog" aria-modal="true" aria-label="顯示設定與學習助手">
         <div class="row-between">
           <div>
-            <div class="text-xs font-bold text-primary">正向學習輔助中心</div>
-            <h2 class="text-lg font-extrabold" style="margin:2px 0 0;">⏱️ 計時・🗣️ 朗讀・🔔 重溫提醒</h2>
+            <div class="text-xs font-bold text-primary">學習助手與個人化設定</div>
+            <h2 class="text-lg font-extrabold" style="margin:2px 0 0;">Aa 字體・⏱️ 計時・🗣️ 語音・🔔 提醒</h2>
           </div>
           <button onclick="closeAllModals()" class="btn btn-sm btn-subtle">✕ 關閉</button>
         </div>
 
-        <div class="row-wrap">
+        <div class="step-strip">
+          <button onclick="switchToolsModalTab('display')" class="btn btn-sm ${toolsModalTab === 'display' ? 'btn-primary' : 'btn-subtle'}">Aa 顯示與字體</button>
           <button onclick="switchToolsModalTab('timer')" class="btn btn-sm ${toolsModalTab === 'timer' ? 'btn-primary' : 'btn-subtle'}">⏱️ 專注計時</button>
           <button onclick="switchToolsModalTab('speech')" class="btn btn-sm ${toolsModalTab === 'speech' ? 'btn-primary' : 'btn-subtle'}">🗣️ 語音朗讀</button>
           <button onclick="switchToolsModalTab('reminder')" class="btn btn-sm ${toolsModalTab === 'reminder' ? 'btn-primary' : 'btn-subtle'}">🔔 重溫提醒</button>
           <button onclick="switchToolsModalTab('companion')" class="btn btn-sm ${toolsModalTab === 'companion' ? 'btn-primary' : 'btn-subtle'}">🦉 小夥伴</button>
         </div>
 
-        ${toolsModalTab === 'timer' ? `
+        ${toolsModalTab === 'display' ? `
+          <div class="stack-md">
+            <div class="subtle-box card-pad stack-sm">
+              <div class="text-sm font-extrabold">🔠 選擇最舒服的字體大小</div>
+              <div class="grid-btn-3">
+                <button onclick="setFontSize('normal')" class="btn ${fontSize === 'normal' ? 'btn-primary' : 'btn-subtle'}" style="flex-direction:column; padding:12px 6px;">
+                  <span style="font-size:14px;">標準</span>
+                  <span class="text-xs" style="opacity:0.8;">適合大螢幕</span>
+                </button>
+                <button onclick="setFontSize('large')" class="btn ${fontSize === 'large' ? 'btn-primary' : 'btn-subtle'}" style="flex-direction:column; padding:12px 6px;">
+                  <span style="font-size:17px;">大字（推薦）</span>
+                  <span class="text-xs" style="opacity:0.85;">手機平板護眼</span>
+                </button>
+                <button onclick="setFontSize('xlarge')" class="btn ${fontSize === 'xlarge' ? 'btn-primary' : 'btn-subtle'}" style="flex-direction:column; padding:12px 6px;">
+                  <span style="font-size:20px;">特大</span>
+                  <span class="text-xs" style="opacity:0.8;">清晰易讀</span>
+                </button>
+              </div>
+              <div class="card card-pad text-base" style="margin-top:4px;">
+                <span class="text-xs font-bold text-primary">即時字體預覽：</span>
+                <div>秦滅六國次序口訣：「喊趙薇去演戲」（韓、趙、魏、楚、燕、齊）。</div>
+              </div>
+            </div>
+
+            <div class="subtle-box card-pad row-between">
+              <div>
+                <div class="text-sm font-extrabold">🎨 護眼主題模式</div>
+                <div class="text-xs text-muted">目前：${isDark ? '🌙 沉靜夜間模式（適合晚間溫習）' : '☀️ 護眼暖紙日間模式（柔和不刺眼）'}</div>
+              </div>
+              <button onclick="toggleTheme()" class="btn btn-primary">${isDark ? '☀️ 轉日間暖紙' : '🌙 轉夜間模式'}</button>
+            </div>
+          </div>
+        ` : toolsModalTab === 'timer' ? `
           <div class="stack-md">
             <div class="tint-primary card-pad stack-sm" style="border-radius:14px;">
               <div class="row-between">
@@ -1217,40 +1255,54 @@ function updateHud() {
   const av = getAvatar();
   const totalStars = STAGES.reduce((acc, s) => acc + (state.stageStars[s.id] || 0), 0);
   const wrongCount = getActiveWrongIds().length;
-  const isDark = document.documentElement.classList.contains('dark');
 
-  document.getElementById('hud-avatar-btn').textContent = av.icon;
-  document.getElementById('hud-rank').textContent = `${info.rank.badge} ${info.rank.name} Lv.${info.level}`;
-  document.getElementById('hud-xp').textContent = `${state.xp} XP`;
-  document.getElementById('hud-streak').textContent = `🔥 連續 ${state.streakDays || 1} 日`;
-  document.getElementById('hud-stars').textContent = `★ ${totalStars} / ${STAGES.length * 3}`;
-  document.getElementById('hud-wrong-count').textContent = wrongCount;
-  document.getElementById('hud-xp-bar').style.width = `${info.pct}%`;
-  document.getElementById('hud-next-rank').textContent = info.next
-    ? `距「${info.next.name}」尚欠 ${info.remaining} XP`
-    : '已達最高階級！';
-  document.getElementById('btn-theme-toggle').textContent = isDark ? '☀️' : '🌙';
+  const avatarEl = document.getElementById('hud-avatar-btn');
+  if (avatarEl) avatarEl.textContent = av.icon;
+  const rankEl = document.getElementById('hud-rank');
+  if (rankEl) rankEl.textContent = `${info.rank.badge} ${info.rank.name}`;
+  const xpEl = document.getElementById('hud-xp');
+  if (xpEl) xpEl.textContent = `${state.xp} XP`;
+  const streakEl = document.getElementById('hud-streak');
+  if (streakEl) streakEl.textContent = `🔥 ${state.streakDays || 1}日`;
+  const starsEl = document.getElementById('hud-stars');
+  if (starsEl) starsEl.textContent = `★ ${totalStars}/${STAGES.length * 3}`;
 
-  document.querySelectorAll('.font-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.size === fontSize);
-  });
-
-  const cloudBtn = document.getElementById('btn-cloud-sync');
-  if (cloudStatus.syncing) {
-    cloudBtn.className = 'btn btn-sm btn-warning';
-    cloudBtn.textContent = '☁️ 同步中...';
-  } else if (cloudStatus.enabled && cloudCreds && cloudCreds.code) {
-    cloudBtn.className = 'btn btn-sm btn-success';
-    cloudBtn.textContent = `☁️ ${cloudCreds.displayName}`;
-  } else if (cloudStatus.enabled) {
-    cloudBtn.className = 'btn btn-sm btn-subtle';
-    cloudBtn.textContent = '☁️ 登入同步';
-  } else {
-    cloudBtn.className = 'btn btn-sm btn-subtle';
-    cloudBtn.textContent = '💾 本機模式';
+  const wrongEl = document.getElementById('hud-wrong-count');
+  if (wrongEl) {
+    wrongEl.textContent = wrongCount;
+    wrongEl.style.display = wrongCount > 0 ? 'inline-block' : 'none';
+  }
+  const mobileWrong = document.getElementById('mobile-wrong-badge');
+  if (mobileWrong) {
+    mobileWrong.textContent = wrongCount;
+    mobileWrong.style.display = wrongCount > 0 ? 'inline-flex' : 'none';
   }
 
-  document.querySelectorAll('.nav-tab').forEach(btn => {
+  const xpBar = document.getElementById('hud-xp-bar');
+  if (xpBar) xpBar.style.width = `${info.pct}%`;
+  const nextRankEl = document.getElementById('hud-next-rank');
+  if (nextRankEl) {
+    nextRankEl.textContent = info.next ? `距「${info.next.name}」尚欠 ${info.remaining} XP` : '已達最高階級！';
+  }
+
+  const cloudBtn = document.getElementById('btn-cloud-sync');
+  if (cloudBtn) {
+    if (cloudStatus.syncing) {
+      cloudBtn.className = 'btn btn-sm btn-warning';
+      cloudBtn.innerHTML = '☁️ <span class="hide-xs">同步中</span>';
+    } else if (cloudStatus.enabled && cloudCreds && cloudCreds.code) {
+      cloudBtn.className = 'btn btn-sm btn-success';
+      cloudBtn.textContent = `☁️ ${cloudCreds.displayName}`;
+    } else if (cloudStatus.enabled) {
+      cloudBtn.className = 'btn btn-sm btn-subtle';
+      cloudBtn.innerHTML = '☁️ <span class="hide-xs">同步</span>';
+    } else {
+      cloudBtn.className = 'btn btn-sm btn-subtle';
+      cloudBtn.innerHTML = '💾 <span class="hide-xs">本機</span>';
+    }
+  }
+
+  document.querySelectorAll('.nav-tab, .bottom-nav-item').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tab === currentTab);
   });
   updateTimerStrip();
@@ -1433,53 +1485,150 @@ function renderMapView() {
         </div>
       </section>
 
-      <!-- Six Quest Stages -->
-      <section class="stack-sm">
+      <!-- Six Quest Stages: Visual Medallion Trail + Focused Stage Card -->
+      <section class="card card-pad stack-md">
         <div class="row-between">
-          <h2 class="text-base font-extrabold" style="margin:0;">六大歷史闖關地圖（全部 22 頁）</h2>
-          <button onclick="openToolsModal('reminder')" class="btn btn-sm btn-subtle">🔔 設定每日回來重溫提醒</button>
+          <div>
+            <h2 class="text-base font-extrabold" style="margin:0;">🗺️ 六大歷史闖關路線（春秋戰國 → 秦朝 → 兩漢）</h2>
+            <div class="text-xs text-muted">點選任一關卡徽章，即時開始引導學習、語音閃卡或闖關測驗！</div>
+          </div>
+          <div class="row-wrap">
+            <button onclick="mapViewMode = mapViewMode === 'trail' ? 'list' : 'trail'; render();" class="btn btn-sm btn-subtle">
+              ${mapViewMode === 'trail' ? '📋 切換列表' : '🗺️ 切換路線圖'}
+            </button>
+            <button onclick="openToolsModal('reminder')" class="btn btn-sm btn-subtle">🔔 每日提醒</button>
+          </div>
         </div>
-        <div class="grid-2">
-          ${STAGES.map(s => {
-            const stars = state.stageStars[s.id] || 0;
-            const best = state.stageBest[s.id];
-            const stepsDone = s.steps.filter((_, i) => state.guidedDone[`${s.id}_${i}`]).length;
-            const stageWrong = getActiveWrongIds().filter(id => {
-              const q = findQuestionById(id);
-              return q && q.stage === s.id;
-            }).length;
-            const isDue = dueStages.some(d => d.stage.id === s.id);
-            const starStr = [1, 2, 3].map(n => n <= stars ? '★' : '☆').join('');
+
+        ${(() => {
+          const activeStage = STAGES.find(s => s.id === selectedMapStageId)
+            || STAGES.find(s => (state.stageStars[s.id] || 0) < 2)
+            || STAGES[0];
+          const selStars = state.stageStars[activeStage.id] || 0;
+          const selBest = state.stageBest[activeStage.id];
+          const selStepsDone = activeStage.steps.filter((_, i) => state.guidedDone[`${activeStage.id}_${i}`]).length;
+          const selWrong = getActiveWrongIds().filter(id => {
+            const q = findQuestionById(id);
+            return q && q.stage === activeStage.id;
+          }).length;
+          const nextRecId = (STAGES.find(s => (state.stageStars[s.id] || 0) < 2) || STAGES[0]).id;
+
+          if (mapViewMode === 'trail') {
             return `
-              <article class="card card-pad stack-sm" style="display:flex; flex-direction:column; justify-content:space-between;">
-                <div class="stack-sm">
-                  <div class="row-between">
-                    <div class="row-wrap">
-                      <span class="tag tint-primary text-primary">${s.code}</span>
-                      <span class="text-xs text-muted">${s.era}・${s.pages}</span>
-                      ${isDue ? '<span class="tag tint-warning text-warning">⏰ 建議重溫</span>' : ''}
-                    </div>
-                    <span class="star-text font-bold ${stars > 0 ? 'text-warning' : 'text-muted'}">${starStr}</span>
-                  </div>
-                  <h3 class="text-base font-extrabold" style="margin:0;">${s.title}</h3>
-                  <p class="text-sm text-muted" style="margin:0;">${s.summary}</p>
+              <div class="quest-trail-wrap">
+                <div class="quest-nodes-grid">
+                  ${STAGES.map(s => {
+                    const stars = state.stageStars[s.id] || 0;
+                    const isSel = s.id === activeStage.id;
+                    const isCur = s.id === nextRecId;
+                    const isDue = dueStages.some(d => d.stage.id === s.id);
+                    const medClass = stars >= 2 ? 'done' : isCur ? 'current' : '';
+                    return `
+                      <button onclick="selectMapStage(${s.id})" class="quest-node-btn ${isSel ? 'selected' : ''}">
+                        <div class="quest-medallion ${medClass}">
+                          <span>${['一','二','三','四','五','六'][s.id - 1]}</span>
+                          ${isDue ? '<span class="quest-due-dot">重溫</span>' : ''}
+                        </div>
+                        <div class="text-xs font-extrabold">${s.era}</div>
+                        <div class="text-xs text-muted font-bold" style="line-height:1.3;">${['百家爭鳴','風雲人物','大秦統一','楚漢相爭','漢武盛世','東漢衰亡'][s.id - 1] || s.title}</div>
+                        <div class="star-text ${stars > 0 ? 'text-warning' : 'text-muted'}" style="font-size:13px;">${[1,2,3].map(n => n <= stars ? '★' : '☆').join('')}</div>
+                      </button>
+                    `;
+                  }).join('')}
                 </div>
-                <div class="stack-sm">
-                  <hr class="divider" style="margin:8px 0;" />
-                  <div class="row-between text-xs text-muted">
-                    <span>引導：${stepsDone}/${s.steps.length} 步</span>
-                    <span>最高分：${best !== undefined ? best + '%' : '未測驗'}</span>
-                    ${stageWrong > 0 ? `<span class="text-error font-bold">錯題 ${stageWrong} 條</span>` : `<span class="text-success font-bold">無待修錯題</span>`}
+              </div>
+
+              <!-- Focused Stage Action Card (1 Clear Primary CTA + Calm Secondary Actions) -->
+              <div class="tint-primary card-pad stack-sm" style="border-radius:16px;">
+                <div class="row-between">
+                  <div class="row-wrap">
+                    <span class="tag btn-primary">${activeStage.code}</span>
+                    <span class="text-xs font-bold text-muted">${activeStage.era}・課本 ${activeStage.pages}</span>
                   </div>
-                  <div class="grid-btn-3">
-                    <button onclick="openGuide(${s.id}, 0)" class="btn btn-sm btn-subtle">🧭 引導</button>
-                    <button onclick="openFlashcardsForStage(${s.id})" class="btn btn-sm btn-subtle">🃏 閃卡</button>
-                    <button onclick="startStageQuiz(${s.id})" class="btn btn-sm btn-primary">⚔️ 闖關</button>
-                  </div>
+                  <span class="star-text font-bold ${selStars > 0 ? 'text-warning' : 'text-muted'}">${[1,2,3].map(n => n <= selStars ? '★' : '☆').join('')}</span>
                 </div>
-              </article>
+                <h3 class="text-lg font-extrabold" style="margin:0;">${activeStage.title}</h3>
+                <p class="text-sm text-muted" style="margin:0;">${activeStage.summary}</p>
+                <div class="row-wrap text-xs text-muted" style="gap:14px;">
+                  <span>🧭 引導進度：${selStepsDone}/${activeStage.steps.length} 步</span>
+                  <span>⚔️ 最高分：${selBest !== undefined ? selBest + '%' : '未測驗'}</span>
+                  ${selWrong > 0 ? `<span class="text-error font-bold">🏥 待修錯題：${selWrong} 條</span>` : `<span class="text-success font-bold">✓ 無待修錯題</span>`}
+                </div>
+                <div class="row-wrap" style="padding-top:4px;">
+                  <button onclick="${selStepsDone < activeStage.steps.length ? `openGuide(${activeStage.id}, ${selStepsDone})` : `startStageQuiz(${activeStage.id})`}" class="btn btn-primary btn-lg">
+                    ${selStepsDone < activeStage.steps.length ? '🧭 開始引導學習 →' : '⚔️ 開始闖關測驗 →'}
+                  </button>
+                  ${selStepsDone < activeStage.steps.length ? `<button onclick="startStageQuiz(${activeStage.id})" class="btn btn-subtle">⚔️ 直接測驗</button>` : `<button onclick="openGuide(${activeStage.id}, 0)" class="btn btn-subtle">🧭 重溫要點</button>`}
+                  <button onclick="openFlashcardsForStage(${activeStage.id})" class="btn btn-subtle">🃏 語音閃卡</button>
+                </div>
+              </div>
             `;
-          }).join('')}
+          }
+
+          return `
+            <div class="grid-2">
+              ${STAGES.map(s => {
+                const stars = state.stageStars[s.id] || 0;
+                const best = state.stageBest[s.id];
+                const stepsDone = s.steps.filter((_, i) => state.guidedDone[`${s.id}_${i}`]).length;
+                const stageWrong = getActiveWrongIds().filter(id => {
+                  const q = findQuestionById(id);
+                  return q && q.stage === s.id;
+                }).length;
+                const isDue = dueStages.some(d => d.stage.id === s.id);
+                const starStr = [1, 2, 3].map(n => n <= stars ? '★' : '☆').join('');
+                return `
+                  <article class="subtle-box card-pad stack-sm" style="display:flex; flex-direction:column; justify-content:space-between;">
+                    <div class="stack-sm">
+                      <div class="row-between">
+                        <div class="row-wrap">
+                          <span class="tag tint-primary text-primary">${s.code}</span>
+                          <span class="text-xs text-muted">${s.era}・${s.pages}</span>
+                          ${isDue ? '<span class="tag tint-warning text-warning">⏰ 建議重溫</span>' : ''}
+                        </div>
+                        <span class="star-text font-bold ${stars > 0 ? 'text-warning' : 'text-muted'}">${starStr}</span>
+                      </div>
+                      <h3 class="text-base font-extrabold" style="margin:0;">${s.title}</h3>
+                      <p class="text-sm text-muted" style="margin:0;">${s.summary}</p>
+                    </div>
+                    <div class="stack-sm">
+                      <hr class="divider" style="margin:8px 0;" />
+                      <div class="row-between text-xs text-muted">
+                        <span>引導：${stepsDone}/${s.steps.length} 步</span>
+                        <span>最高分：${best !== undefined ? best + '%' : '未測驗'}</span>
+                        ${stageWrong > 0 ? `<span class="text-error font-bold">錯題 ${stageWrong} 條</span>` : `<span class="text-success font-bold">無待修錯題</span>`}
+                      </div>
+                      <div class="grid-btn-3">
+                        <button onclick="openGuide(${s.id}, 0)" class="btn btn-sm btn-subtle">🧭 引導</button>
+                        <button onclick="openFlashcardsForStage(${s.id})" class="btn btn-sm btn-subtle">🃏 閃卡</button>
+                        <button onclick="startStageQuiz(${s.id})" class="btn btn-sm btn-primary">⚔️ 闖關</button>
+                      </div>
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+          `;
+        })()}
+      </section>
+
+      <!-- Direct Mobile & Desktop Shortcut to Mini-Games & Boss Battle -->
+      <section class="grid-2">
+        <div class="card card-pad row-between">
+          <div style="flex:1; min-width:180px;">
+            <div class="text-xs font-extrabold text-primary">邊玩邊記・+45 XP</div>
+            <h3 class="text-base font-extrabold" style="margin:2px 0 0;">🧩 互動記憶小遊戲</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">成語配對連連看 ＆ 歷史時序排排看</p>
+          </div>
+          <button onclick="switchTab('games')" class="btn btn-primary">去玩 →</button>
+        </div>
+        <div class="card card-pad row-between">
+          <div style="flex:1; min-width:180px;">
+            <div class="text-xs font-extrabold text-warning">全六關總挑戰・奪狀元</div>
+            <h3 class="text-base font-extrabold" style="margin:2px 0 0;">👑 15 題狀元 Boss 戰</h3>
+            <p class="text-xs text-muted" style="margin:2px 0 0;">最高紀錄：${state.bossBest ? state.bossBest + '%' : '尚未挑戰'}</p>
+          </div>
+          <button onclick="startBossQuiz()" class="btn btn-warning">挑戰 →</button>
         </div>
       </section>
 
@@ -1530,6 +1679,11 @@ function renderMapView() {
       </section>
     </div>
   `;
+}
+
+function selectMapStage(id) {
+  selectedMapStageId = id;
+  render();
 }
 
 function toggleStudyDay(day) {
