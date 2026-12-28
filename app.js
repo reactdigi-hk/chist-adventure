@@ -1185,13 +1185,9 @@ function renderHeroGalleryModal() {
     <div class="modal-backdrop" onclick="if(event.target===this) closeAllModals()">
       <div class="modal-panel stack-md animate-pop" role="dialog" aria-modal="true" aria-label="中史超能英雄圖鑑">
         <div class="row-between">
-          <div>
-            <div class="text-xs font-extrabold text-sky">🦸 超級英雄 × 中國歷史・專屬英雄聲線圖鑑</div>
-            <h2 class="text-lg font-extrabold" style="margin:2px 0 0;">10 位中史超能英雄檔案</h2>
-          </div>
-          <button onclick="closeAllModals()" class="btn btn-sm btn-subtle">✕ 關閉</button>
+          <h2 class="text-lg font-extrabold" style="margin:0;">🦸 英雄圖鑑（10 位）</h2>
+          <button onclick="closeAllModals()" class="btn btn-sm btn-subtle">✕</button>
         </div>
-        <p class="text-xs text-muted" style="margin:0;">每位英雄都有專屬中史聲調！點擊「🔊 聽英雄原聲」即時試聽不同男聲演繹要點！</p>
         <div class="hero-card-grid">
           ${ordered.map(h => `
             <article class="hero-card ${h.id === heroFocusId ? 'focused' : ''}">
@@ -1200,13 +1196,13 @@ function renderHeroGalleryModal() {
                 <div style="min-width:0; flex:1;">
                   <div class="text-base font-extrabold">${escapeHtml(h.name)}</div>
                   <span class="hero-code-pill">${escapeHtml(h.codename)}</span>
-                  <div class="text-xs text-sky font-bold" style="margin-top:4px;">${escapeHtml(h.voiceLabel || '⚔️ 英雄男聲')}・⚡ ${escapeHtml(h.power)}</div>
+                  <div class="text-xs text-sky font-bold" style="margin-top:4px;">${escapeHtml(h.voiceLabel || '⚔️ 英雄男聲')}</div>
                 </div>
               </div>
               <div class="text-xs text-muted" style="line-height:1.55;">${escapeHtml(h.memoryHook)}</div>
               <div class="row-between" style="margin-top:auto;">
-                <button onclick="speakHeroHook('${h.id}')" class="btn-speak">🔊 聽英雄原聲</button>
-                <button onclick="closeAllModals(); openGuide(${h.stage}, 0);" class="btn btn-sm btn-primary">去第${h.stage}關 →</button>
+                <button onclick="speakHeroHook('${h.id}')" class="btn-speak">🔊 試聽</button>
+                <button onclick="closeAllModals(); openGuide(${h.stage}, 0);" class="btn btn-sm btn-primary">第${h.stage}關 →</button>
               </div>
             </article>
           `).join('')}
@@ -1247,21 +1243,19 @@ function renderStageLaunchModal() {
           </div>
         </div>
 
-        <p class="text-sm text-muted" style="margin:0;">${escapeHtml(s.summary)}</p>
-
-        <div class="subtle-box row-between text-xs" style="padding:11px 14px;">
-          <span>🧭 引導：<strong>${stepsDone}/${s.steps.length}</strong> 步</span>
-          <span>⚔️ 最高分：<strong>${best !== undefined ? best + '%' : '未測驗'}</strong></span>
-          <span class="${wrongCnt > 0 ? 'text-error font-bold' : 'text-success font-bold'}">${wrongCnt > 0 ? `🏥 錯題 ${wrongCnt} 條` : '✓ 無待修錯題'}</span>
+        <div class="subtle-box row-between text-xs" style="padding:10px 14px;">
+          <span>學習 <strong>${stepsDone}/${s.steps.length}</strong></span>
+          <span>最高 <strong>${best !== undefined ? best + '%' : '—'}</strong></span>
+          <span class="${wrongCnt > 0 ? 'text-error font-bold' : 'text-success font-bold'}">${wrongCnt > 0 ? `錯題 ${wrongCnt}` : '0 錯題'}</span>
         </div>
 
         <div class="stack-sm">
           <button onclick="closeAllModals(); openGuide(${s.id}, ${stepsDone < s.steps.length ? stepsDone : 0});" class="btn btn-primary btn-lg btn-block">
-            🎭 ${stepsDone < s.steps.length ? '開始引導學習（看英雄人物對話！）' : '重溫引導與英雄對話'}
+            🎭 ${stepsDone < s.steps.length ? '開始學習' : '重溫重點'}
           </button>
           <div class="grid-2">
-            <button onclick="closeAllModals(); startStageQuiz(${s.id});" class="btn btn-sky btn-block">⚔️ 闖關測驗</button>
-            <button onclick="closeAllModals(); openFlashcardsForStage(${s.id});" class="btn btn-subtle btn-block">🃏 語音閃卡</button>
+            <button onclick="closeAllModals(); startStageQuiz(${s.id});" class="btn btn-sky btn-block">⚔️ 做測驗</button>
+            <button onclick="closeAllModals(); openFlashcardsForStage(${s.id});" class="btn btn-subtle btn-block">🃏 翻閃卡</button>
           </div>
         </div>
       </div>
@@ -1325,11 +1319,10 @@ function finishOnboarding(goToStage1 = false) {
   renderModal();
   if (goToStage1) {
     playTone('win');
-    showToast('🚀 出發！先聽聽英雄對話，輕鬆開始第 1 關！', 'success');
+    showToast('🚀 第 1 關出發！', 'success');
     openGuide(1, 0);
   } else {
     render();
-    showToast('🗺️ 隨時點擊綠色按鈕或彩色關卡出發！', 'primary');
   }
 }
 
@@ -1352,9 +1345,9 @@ function renderOnboardingModal() {
 
   return `
     <div class="modal-backdrop">
-      <div class="modal-panel onboard-panel stack-md animate-pop" role="dialog" aria-modal="true" aria-label="新手帶路・3步開始中史大冒險">
+      <div class="modal-panel onboard-panel stack-md animate-pop" role="dialog" aria-modal="true" aria-label="入門導覽">
         <div class="row-between">
-          <span class="tag btn-sky">🧭 新手帶路（第 ${onboardingStep + 1} / 3 步）</span>
+          <span class="tag btn-sky">${onboardingStep + 1} / 3</span>
           <button onclick="finishOnboarding(false)" class="btn btn-sm btn-subtle">跳過</button>
         </div>
 
@@ -1367,60 +1360,56 @@ function renderOnboardingModal() {
               <img src="/assets/heroes/qinshihuang.webp" alt="秦始皇" class="onboard-hero-img" style="border-color: var(--gold);" />
             </div>
             <div class="stack-sm">
-              <h2 class="text-xl font-extrabold" style="margin:0;">歡迎嚟到「中史大冒險」！</h2>
-              <p class="text-sm text-muted" style="margin:0;">唔使死背 22 頁課本！我係<strong>小史</strong>，我會搵秦始皇、項羽、孔子用<strong>英雄男聲</strong>同你傾計，聽完故事就記實！</p>
+              <h2 class="text-xl font-extrabold" style="margin:0;">中史大冒險</h2>
+              <p class="text-sm text-muted" style="margin:0;">英雄男聲・聽故事・記重點</p>
             </div>
 
-            <div class="subtle-box card-pad stack-sm" style="text-align:left;">
-              <div class="text-xs font-extrabold text-primary">🔊 先開聲試聽秦始皇打招呼（可自選語言與語速）：</div>
-              <button onclick="speakText('哈哈！朕係秦始皇！今日由我同各位英雄陪你極速溫中史，準備好闖關未？', { voice: 'emperor', speaker: '秦始皇' })" class="btn btn-sky btn-block">
-                👑 按此試聽「秦始皇」英雄男聲
+            <div class="subtle-box card-pad stack-sm">
+              <button onclick="speakText('哈哈！朕係秦始皇！準備好溫中史未？', { voice: 'emperor', speaker: '秦始皇' })" class="btn btn-sky btn-block">
+                🔊 試聽秦始皇聲音
               </button>
               <div class="row-wrap" style="justify-content:center; padding-top:4px;">
-                <button onclick="setSpeechLang('zh-HK')" class="btn btn-sm ${speechPrefs.lang === 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">🇭🇰 廣東話</button>
-                <button onclick="setSpeechLang('zh-TW')" class="btn btn-sm ${speechPrefs.lang !== 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">🇹🇼 普通話</button>
-                <button onclick="setSpeechRate(1.2)" class="btn btn-sm ${Math.abs(Number(speechPrefs.rate) - 1.2) < 0.06 ? 'btn-primary' : 'btn-subtle'}">🚶 1.2x</button>
-                <button onclick="setSpeechRate(1.4)" class="btn btn-sm ${Math.abs(Number(speechPrefs.rate) - 1.4) < 0.06 ? 'btn-primary' : 'btn-subtle'}">🐇 1.4x</button>
-                <button onclick="setSpeechRate(1.6)" class="btn btn-sm ${Math.abs(Number(speechPrefs.rate) - 1.6) < 0.06 ? 'btn-primary' : 'btn-subtle'}">⚡ 1.6x</button>
+                <button onclick="setSpeechLang('zh-HK')" class="btn btn-sm ${speechPrefs.lang === 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">廣東話</button>
+                <button onclick="setSpeechLang('zh-TW')" class="btn btn-sm ${speechPrefs.lang !== 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">普通話</button>
+                <button onclick="setSpeechRate(1.2)" class="btn btn-sm ${Math.abs(Number(speechPrefs.rate) - 1.2) < 0.06 ? 'btn-primary' : 'btn-subtle'}">1.2x</button>
+                <button onclick="setSpeechRate(1.4)" class="btn btn-sm ${Math.abs(Number(speechPrefs.rate) - 1.4) < 0.06 ? 'btn-primary' : 'btn-subtle'}">1.4x</button>
+                <button onclick="setSpeechRate(1.6)" class="btn btn-sm ${Math.abs(Number(speechPrefs.rate) - 1.6) < 0.06 ? 'btn-primary' : 'btn-subtle'}">1.6x</button>
               </div>
             </div>
 
-            <button onclick="setOnboardingStep(1)" class="btn btn-primary btn-lg btn-block">好正！睇下點樣玩 →</button>
+            <button onclick="setOnboardingStep(1)" class="btn btn-primary btn-lg btn-block">下一步 →</button>
           </div>
         ` : onboardingStep === 1 ? `
           <div class="stack-md">
-            <div class="text-center stack-sm">
-              <h2 class="text-xl font-extrabold" style="margin:0;">溫習好簡單，記住 3 步就夠！</h2>
-              <p class="text-sm text-muted" style="margin:0;">每日只要 10 至 15 分鐘，跟住以下順序就一定記熟：</p>
-            </div>
+            <h2 class="text-xl font-extrabold text-center" style="margin:0;">3 步溫習</h2>
 
             <div class="stack-sm">
               <div class="onboard-step-item">
                 <div class="onboard-step-num">🎭</div>
                 <div>
-                  <div class="text-base font-extrabold">第 1 步：睇英雄對話小劇場</div>
-                  <div class="text-xs text-muted">聽英雄男聲講故事＋順口溜口訣，答 1 條簡單題就過關！</div>
+                  <div class="text-base font-extrabold">1. 聽故事</div>
+                  <div class="text-xs text-muted">英雄對話・記口訣</div>
                 </div>
               </div>
               <div class="onboard-step-item">
                 <div class="onboard-step-num">🃏</div>
                 <div>
-                  <div class="text-base font-extrabold">第 2 步：翻閃卡鎖實記憶</div>
-                  <div class="text-xs text-muted">按一下閃卡即翻牌兼聽男聲答案，30 秒複習最關鍵考點！</div>
+                  <div class="text-base font-extrabold">2. 翻閃卡</div>
+                  <div class="text-xs text-muted">按卡翻面・記重點</div>
                 </div>
               </div>
               <div class="onboard-step-item">
                 <div class="onboard-step-num">⚔️</div>
                 <div>
-                  <div class="text-base font-extrabold">第 3 步：闖關儲星星（答錯唔怕！）</div>
-                  <div class="text-xs text-muted">答錯嘅題會自動入「🏥 錯題室」，溫多兩次就變成必得分！</div>
+                  <div class="text-base font-extrabold">3. 做測驗</div>
+                  <div class="text-xs text-muted">錯題自動重溫</div>
                 </div>
               </div>
             </div>
 
             <div class="grid-2">
               <button onclick="setOnboardingStep(0)" class="btn btn-subtle btn-block">← 上一步</button>
-              <button onclick="setOnboardingStep(2)" class="btn btn-primary btn-block">明白晒！準備出發 →</button>
+              <button onclick="setOnboardingStep(2)" class="btn btn-primary btn-block">下一步 →</button>
             </div>
           </div>
         ` : `
@@ -1429,13 +1418,13 @@ function renderOnboardingModal() {
               <img src="/assets/heroes/kongzi.webp" alt="孔子" class="onboard-hero-img" style="border-color: var(--sky);" />
             </div>
             <div class="stack-sm">
-              <h2 class="text-xl font-extrabold" style="margin:0;">準備好開始第 1 關未？</h2>
-              <p class="text-sm text-muted" style="margin:0;">我哋會先去<strong>「第一關・百家爭鳴」</strong>，見下孟嘗君同孔子點樣講解戰國人才大爆發！（其他進階工具已經幫你收起喺主頁下面，唔會阻住你！）</p>
+              <h2 class="text-xl font-extrabold" style="margin:0;">第 1 關：百家爭鳴</h2>
+              <p class="text-sm text-muted" style="margin:0;">春秋戰國・開始！</p>
             </div>
 
             <div class="stack-sm">
-              <button onclick="finishOnboarding(true)" class="btn btn-primary btn-lg btn-block">🚀 立即開始第 1 關：百家爭鳴！</button>
-              <button onclick="finishOnboarding(false)" class="btn btn-subtle btn-block">🗺️ 先睇精簡主頁地圖</button>
+              <button onclick="finishOnboarding(true)" class="btn btn-primary btn-lg btn-block">🚀 開始第 1 關</button>
+              <button onclick="finishOnboarding(false)" class="btn btn-subtle btn-block">返回主頁</button>
             </div>
           </div>
         `}
@@ -1583,88 +1572,69 @@ function renderToolsModal() {
     <div class="modal-backdrop" onclick="if(event.target===this) closeAllModals()">
       <div class="modal-panel stack-md animate-pop" role="dialog" aria-modal="true" aria-label="顯示設定與學習助手">
         <div class="row-between">
-          <div>
-            <div class="text-xs font-bold text-primary">學習助手與個人化設定</div>
-            <h2 class="text-lg font-extrabold" style="margin:2px 0 0;">Aa 字體・⏱️ 計時・🗣️ 語音・🔔 提醒</h2>
-          </div>
-          <button onclick="closeAllModals()" class="btn btn-sm btn-subtle">✕ 關閉</button>
+          <h2 class="text-lg font-extrabold" style="margin:0;">⚙️ 設定</h2>
+          <button onclick="closeAllModals()" class="btn btn-sm btn-subtle">✕</button>
         </div>
 
         <div class="modal-tabs">
-          <button onclick="switchToolsModalTab('speech')" class="btn btn-sm ${toolsModalTab === 'speech' ? 'btn-primary' : 'btn-subtle'}">🗣️ 語音男聲</button>
-          <button onclick="switchToolsModalTab('display')" class="btn btn-sm ${toolsModalTab === 'display' ? 'btn-primary' : 'btn-subtle'}">Aa 字體與夜間</button>
-          <button onclick="switchToolsModalTab('timer')" class="btn btn-sm ${toolsModalTab === 'timer' ? 'btn-primary' : 'btn-subtle'}">⏱️ 專注計時</button>
-          <button onclick="switchToolsModalTab('reminder')" class="btn btn-sm ${toolsModalTab === 'reminder' ? 'btn-primary' : 'btn-subtle'}">🔔 每日提醒</button>
-          <button onclick="switchToolsModalTab('companion')" class="btn btn-sm ${toolsModalTab === 'companion' ? 'btn-primary' : 'btn-subtle'}">🦉 小夥伴</button>
-          <button onclick="openCloudModal()" class="btn btn-sm btn-subtle">☁️ 雲端同步</button>
-          <button onclick="openOnboarding()" class="btn btn-sm btn-subtle">🧭 新手帶路</button>
+          <button onclick="switchToolsModalTab('speech')" class="btn btn-sm ${toolsModalTab === 'speech' ? 'btn-primary' : 'btn-subtle'}">🗣️ 語音</button>
+          <button onclick="switchToolsModalTab('display')" class="btn btn-sm ${toolsModalTab === 'display' ? 'btn-primary' : 'btn-subtle'}">Aa 字體</button>
+          <button onclick="switchToolsModalTab('timer')" class="btn btn-sm ${toolsModalTab === 'timer' ? 'btn-primary' : 'btn-subtle'}">⏱️ 計時</button>
+          <button onclick="switchToolsModalTab('reminder')" class="btn btn-sm ${toolsModalTab === 'reminder' ? 'btn-primary' : 'btn-subtle'}">🔔 提醒</button>
+          <button onclick="switchToolsModalTab('companion')" class="btn btn-sm ${toolsModalTab === 'companion' ? 'btn-primary' : 'btn-subtle'}">🦉 拍檔</button>
+          <button onclick="openCloudModal()" class="btn btn-sm btn-subtle">☁️ 同步</button>
+          <button onclick="openOnboarding()" class="btn btn-sm btn-subtle">🧭 教學</button>
         </div>
 
         ${toolsModalTab === 'display' ? `
           <div class="stack-md">
             <div class="subtle-box card-pad stack-sm">
-              <div class="text-sm font-extrabold">🔠 選擇最舒服的字體大小</div>
+              <div class="text-sm font-extrabold">字體大小</div>
               <div class="grid-btn-3">
-                <button onclick="setFontSize('normal')" class="btn ${fontSize === 'normal' ? 'btn-primary' : 'btn-subtle'}" style="flex-direction:column; padding:12px 6px;">
-                  <span style="font-size:14px;">標準</span>
-                  <span class="text-xs" style="opacity:0.8;">適合大螢幕</span>
-                </button>
-                <button onclick="setFontSize('large')" class="btn ${fontSize === 'large' ? 'btn-primary' : 'btn-subtle'}" style="flex-direction:column; padding:12px 6px;">
-                  <span style="font-size:17px;">大字（推薦）</span>
-                  <span class="text-xs" style="opacity:0.85;">手機平板護眼</span>
-                </button>
-                <button onclick="setFontSize('xlarge')" class="btn ${fontSize === 'xlarge' ? 'btn-primary' : 'btn-subtle'}" style="flex-direction:column; padding:12px 6px;">
-                  <span style="font-size:20px;">特大</span>
-                  <span class="text-xs" style="opacity:0.8;">清晰易讀</span>
-                </button>
+                <button onclick="setFontSize('normal')" class="btn ${fontSize === 'normal' ? 'btn-primary' : 'btn-subtle'}">標準</button>
+                <button onclick="setFontSize('large')" class="btn ${fontSize === 'large' ? 'btn-primary' : 'btn-subtle'}">大字</button>
+                <button onclick="setFontSize('xlarge')" class="btn ${fontSize === 'xlarge' ? 'btn-primary' : 'btn-subtle'}">特大</button>
               </div>
               <div class="card card-pad text-base" style="margin-top:4px;">
-                <span class="text-xs font-bold text-primary">即時字體預覽：</span>
-                <div>秦滅六國次序口訣：「喊趙薇去演戲」（韓、趙、魏、楚、燕、齊）。</div>
+                秦滅六國：「喊趙薇去演戲」（韓趙魏楚燕齊）
               </div>
             </div>
 
             <div class="subtle-box card-pad row-between">
-              <div>
-                <div class="text-sm font-extrabold">🎨 護眼主題模式</div>
-                <div class="text-xs text-muted">目前：${isDark ? '🌙 沉靜夜間模式（適合晚間溫習）' : '☀️ 護眼暖紙日間模式（柔和不刺眼）'}</div>
-              </div>
-              <button onclick="toggleTheme()" class="btn btn-primary">${isDark ? '☀️ 轉日間暖紙' : '🌙 轉夜間模式'}</button>
+              <div class="text-sm font-extrabold">${isDark ? '🌙 夜間模式' : '☀️ 日間模式'}</div>
+              <button onclick="toggleTheme()" class="btn btn-primary">${isDark ? '轉日間' : '轉夜間'}</button>
             </div>
           </div>
         ` : toolsModalTab === 'timer' ? `
           <div class="stack-md">
-            <div class="tint-primary card-pad stack-sm" style="border-radius:14px;">
-              <div class="row-between">
-                <span class="text-sm font-extrabold">今日專注時間：<span class="text-primary">${state.daily.focusMins || 0} 分鐘</span></span>
-                <span class="text-xs text-muted">累積專注：${state.totalFocusMins || 0} 分鐘</span>
-              </div>
-              <p class="text-xs text-muted" style="margin:0;">開始計時後，可以自由切換去「引導學習」、「閃卡」或「測驗」，頂部會一直陪你倒數；完成即自動派發專注 XP 獎勵！</p>
+            <div class="tint-primary card-pad row-between" style="border-radius:14px;">
+              <span class="text-sm font-extrabold">今日專注：<span class="text-primary">${state.daily.focusMins || 0} 分鐘</span></span>
+              <span class="text-xs text-muted">累積 ${state.totalFocusMins || 0} 分鐘</span>
             </div>
             <div class="grid-2">
               <button onclick="startFocusTimer(5)" class="btn btn-subtle" style="flex-direction:column; padding:14px;">
-                <span class="text-base font-extrabold">⚡ 5 分鐘快溫</span>
-                <span class="text-xs text-muted">快速重溫錯題・獎 +15 XP</span>
+                <span class="text-base font-extrabold">⚡ 5 分鐘</span>
+                <span class="text-xs text-muted">+15 XP</span>
               </button>
               <button onclick="startFocusTimer(10)" class="btn btn-subtle" style="flex-direction:column; padding:14px;">
-                <span class="text-base font-extrabold">🌱 10 分鐘微專注</span>
-                <span class="text-xs text-muted">輕鬆起步零壓力・獎 +25 XP</span>
+                <span class="text-base font-extrabold">🌱 10 分鐘</span>
+                <span class="text-xs text-muted">+25 XP</span>
               </button>
               <button onclick="startFocusTimer(15)" class="btn btn-primary" style="flex-direction:column; padding:14px;">
-                <span class="text-base font-extrabold">⭐ 15 分鐘黃金專注（推薦）</span>
-                <span class="text-xs" style="opacity:0.9;">記憶黃金時段・獎 +35 XP</span>
+                <span class="text-base font-extrabold">⭐ 15 分鐘</span>
+                <span class="text-xs" style="opacity:0.9;">+35 XP</span>
               </button>
               <button onclick="startFocusTimer(25)" class="btn btn-subtle" style="flex-direction:column; padding:14px;">
-                <span class="text-base font-extrabold">🍅 25 分鐘蕃茄鐘</span>
-                <span class="text-xs text-muted">深度衝刺挑戰・獎 +60 XP</span>
+                <span class="text-base font-extrabold">🍅 25 分鐘</span>
+                <span class="text-xs text-muted">+60 XP</span>
               </button>
             </div>
             ${timerState.active ? `
               <div class="row-between subtle-box" style="padding:12px 14px;">
-                <span class="text-sm font-bold">進行中：${formatClock(timerState.remainingSec)}</span>
+                <span class="text-sm font-bold">倒數：${formatClock(timerState.remainingSec)}</span>
                 <div class="row-wrap">
                   <button onclick="toggleFocusTimer(); renderModal();" class="btn btn-sm btn-primary">${timerState.running ? '暫停' : '繼續'}</button>
-                  <button onclick="stopFocusTimer(); renderModal();" class="btn btn-sm btn-error">結束計時</button>
+                  <button onclick="stopFocusTimer(); renderModal();" class="btn btn-sm btn-error">結束</button>
                 </div>
               </div>
             ` : ''}
@@ -1672,59 +1642,49 @@ function renderToolsModal() {
         ` : toolsModalTab === 'speech' ? `
           <div class="stack-md">
             <div class="subtle-box card-pad stack-sm">
-              <div class="text-sm font-extrabold">朗讀語言（真人神經網絡英雄男聲）</div>
+              <div class="text-sm font-extrabold">語言</div>
               <div class="grid-2">
-                <button onclick="setSpeechLang('zh-HK')" class="btn ${speechPrefs.lang === 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">🇭🇰 廣東話男聲（推薦）</button>
-                <button onclick="setSpeechLang('zh-TW')" class="btn ${speechPrefs.lang !== 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">🇹🇼 普通話多男聲</button>
+                <button onclick="setSpeechLang('zh-HK')" class="btn ${speechPrefs.lang === 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">🇭🇰 廣東話</button>
+                <button onclick="setSpeechLang('zh-TW')" class="btn ${speechPrefs.lang !== 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">🇹🇼 普通話</button>
               </div>
             </div>
             <div class="subtle-box card-pad stack-sm">
-              <div class="text-sm font-extrabold">⚡ 朗讀語速（目前 ${speechPrefs.rate}x・支援極速溫習）</div>
+              <div class="text-sm font-extrabold">語速（${speechPrefs.rate}x）</div>
               <div class="row-wrap">
                 ${[
-                  { r: 0.9, label: '🐢 0.9x 細聽' },
-                  { r: 1.2, label: '🚶 1.2x 輕快' },
-                  { r: 1.4, label: '🐇 1.4x 爽快' },
-                  { r: 1.6, label: '⚡ 1.6x 極速' },
-                  { r: 1.8, label: '🚀 1.8x 閃電' }
+                  { r: 0.9, label: '0.9x' },
+                  { r: 1.2, label: '1.2x' },
+                  { r: 1.4, label: '1.4x' },
+                  { r: 1.6, label: '1.6x' },
+                  { r: 1.8, label: '1.8x' }
                 ].map(sp => `
-                  <button onclick="setSpeechRate(${sp.r})" class="btn btn-sm ${Math.abs(Number(speechPrefs.rate) - sp.r) < 0.06 ? 'btn-primary' : 'btn-subtle'}" style="flex:1; min-width:96px;">${sp.label}</button>
+                  <button onclick="setSpeechRate(${sp.r})" class="btn btn-sm ${Math.abs(Number(speechPrefs.rate) - sp.r) < 0.06 ? 'btn-primary' : 'btn-subtle'}" style="flex:1;">${sp.label}</button>
                 `).join('')}
               </div>
             </div>
             <div class="subtle-box card-pad stack-sm">
-              <div class="text-sm font-extrabold">🎭 中史英雄男聲聲線（點擊即切換＋試聽）</div>
-              <p class="text-xs text-muted" style="margin:0;">小劇場會自動配對秦始皇、項羽、孔子、韓信等不同英雄男聲；這裡可自選日常朗讀重點／閃卡／題目嘅主角男聲：</p>
+              <div class="text-sm font-extrabold">英雄男聲</div>
               <div class="grid-2">
                 ${['narrator', 'emperor', 'warlord', 'sage', 'general', 'leader'].map(vk => {
                   const m = getVoiceMeta(vk);
                   const active = (speechPrefs.voice || 'narrator') === vk;
                   return `
-                    <button onclick="setSpeechVoice('${vk}')" class="btn btn-sm ${active ? 'btn-primary' : 'btn-subtle'}" style="flex-direction:column; align-items:flex-start; padding:10px 12px; text-align:left;">
-                      <span class="font-extrabold">${m.icon} ${m.label}</span>
-                      <span class="text-xs" style="opacity:0.85;">${m.desc}</span>
-                    </button>
+                    <button onclick="setSpeechVoice('${vk}')" class="btn btn-sm ${active ? 'btn-primary' : 'btn-subtle'}">${m.icon} ${m.label}</button>
                   `;
                 }).join('')}
               </div>
             </div>
             <div class="subtle-box card-pad row-between">
-              <div>
-                <div class="text-sm font-bold">閃卡翻面自動朗讀答案</div>
-                <div class="text-xs text-muted">開啟後，每次翻開閃卡都會自動用英雄男聲讀出標準答案</div>
-              </div>
-              <button onclick="toggleAutoRead()" class="btn btn-sm ${speechPrefs.autoRead ? 'btn-success' : 'btn-subtle'}">${speechPrefs.autoRead ? '✓ 已開啟' : '已關閉'}</button>
+              <span class="text-sm font-bold">翻卡自動讀答案</span>
+              <button onclick="toggleAutoRead()" class="btn btn-sm ${speechPrefs.autoRead ? 'btn-success' : 'btn-subtle'}">${speechPrefs.autoRead ? '開' : '關'}</button>
             </div>
             <div class="subtle-box card-pad row-between">
-              <div>
-                <div class="text-sm font-bold">答題慶祝音效</div>
-                <div class="text-xs text-muted">答對、升級與計時完成時的提示音</div>
-              </div>
-              <button onclick="toggleSound()" class="btn btn-sm ${state.soundOn ? 'btn-success' : 'btn-subtle'}">${state.soundOn ? '🔊 開啟中' : '🔇 靜音'}</button>
+              <span class="text-sm font-bold">提示音效</span>
+              <button onclick="toggleSound()" class="btn btn-sm ${state.soundOn ? 'btn-success' : 'btn-subtle'}">${state.soundOn ? '開' : '靜音'}</button>
             </div>
             <div class="row-wrap">
-              <button onclick="speakText('秦滅六國次序口訣：喊趙薇去演戲，即係韓、趙、魏、楚、燕、齊！你一定記得實！', { voice: 'emperor', speaker: '秦始皇' })" class="btn btn-primary">👑 試聽秦始皇口訣</button>
-              <button onclick="stopSpeech(true)" class="btn btn-subtle">⏹️ 停止朗讀</button>
+              <button onclick="speakText('秦滅六國：喊趙薇去演戲，韓、趙、魏、楚、燕、齊！', { voice: 'emperor', speaker: '秦始皇' })" class="btn btn-primary">👑 試聽</button>
+              <button onclick="stopSpeech(true)" class="btn btn-subtle">⏹️ 停止</button>
             </div>
           </div>
         ` : toolsModalTab === 'reminder' ? `
@@ -2045,73 +2005,65 @@ function renderMapView() {
   const questsDoneCnt = [q1Done, q2Done, q3Done].filter(Boolean).length;
   const allQuestsDone = questsDoneCnt === 3;
 
-  // Smart single next step
-  let recBadge = '今日只需做呢一步 👇';
-  let recTitle = '第 1 關：百家爭鳴與稷下學宮';
-  let recDesc = '先聽小史同歷史英雄傾計，輕鬆記熟戰國第一課！';
-  let recBtnText = '🚀 立即開始第 1 關 →';
+  // Smart single next step (minimal keywords only)
+  let recBadge = '下一步';
+  let recTitle = '第 1 關：百家爭鳴';
+  let recBtnText = '🚀 開始學習';
   let recAction = 'openGuide(1, 0)';
 
   if (wrongCount >= 3) {
-    recBadge = `變強好機會・${wrongCount} 條錯題待修復`;
-    recTitle = '去「錯題診療室」變強！';
-    recDesc = '每克服 1 條錯題就等於真正考試多拿一分，連對 2 次即賺 +25 XP！';
-    recBtnText = '🚑 立即修復錯題 →';
+    recBadge = `錯題 ${wrongCount} 條`;
+    recTitle = '重溫錯題';
+    recBtnText = '🚑 開始重溫';
     recAction = 'startMistakeQuiz()';
   } else if (dueStages.length > 0) {
     const due = dueStages[0];
-    recBadge = `⏰ 黃金重溫時機（已過 ${due.daysAgo} 天）`;
-    recTitle = `重溫 ${due.stage.code}：${due.stage.title}`;
-    recDesc = '花 2 分鐘翻幾張語音閃卡，即可把重點鎖進長期記憶！';
-    recBtnText = '🃏 立即翻閃卡重溫 →';
+    recBadge = `${due.daysAgo} 日前溫過`;
+    recTitle = `重溫 ${due.stage.code}`;
+    recBtnText = '🃏 翻閃卡';
     recAction = `openFlashcardsForStage(${due.stage.id})`;
   } else {
     const nextStage = STAGES.find(s => (state.stageStars[s.id] || 0) < 2);
     if (nextStage) {
       const sDone = nextStage.steps.filter((_, i) => state.guidedDone[`${nextStage.id}_${i}`]).length;
       if (sDone < nextStage.steps.length) {
+        recBadge = sDone === 0 ? '下一步' : `進度 ${sDone}/${nextStage.steps.length}`;
         recTitle = `${nextStage.code}：${nextStage.title}`;
-        recDesc = sDone === 0
-          ? '先睇英雄男聲小劇場再答 1 條簡單題，完全唔使死背！'
-          : `已完成 ${sDone}/${nextStage.steps.length} 步，繼續聽下一個英雄故事就可以闖關啦！`;
-        recBtnText = sDone === 0 ? `🚀 開始 ${nextStage.code} 學習 →` : `🚀 繼續 ${nextStage.code}（第 ${sDone + 1} 步）→`;
+        recBtnText = sDone === 0 ? '🚀 開始學習' : `🚀 繼續第 ${sDone + 1} 步`;
         recAction = `openGuide(${nextStage.id}, ${sDone})`;
       } else {
-        recBadge = '準備好儲星星啦 ⭐';
-        recTitle = `挑戰 ${nextStage.code} 闖關測驗！`;
-        recDesc = '你已經睇完呢關要點，試下衝刺 3 粒星拿高分獎勵！';
-        recBtnText = `⚔️ 開始 ${nextStage.code} 測驗 →`;
+        recBadge = '準備測驗';
+        recTitle = `${nextStage.code} 測驗`;
+        recBtnText = '⚔️ 做測驗';
         recAction = `startStageQuiz(${nextStage.id})`;
       }
     } else {
-      recBadge = '👑 六關全通！終極挑戰';
-      recTitle = '15 題「中史狀元」Boss 戰';
-      recDesc = '你已經精通六大關卡，快啲衝擊狀元稱號！';
-      recBtnText = '👑 挑戰狀元 Boss 戰 →';
+      recBadge = '六關全通';
+      recTitle = '15 題總測驗';
+      recBtnText = '👑 開始總測驗';
       recAction = 'startBossQuiz()';
     }
   }
 
   const nextRecId = (STAGES.find(s => (state.stageStars[s.id] || 0) < 2) || STAGES[0]).id;
   const units = [
-    { title: '第一單元：春秋戰國', sub: '百家爭鳴・風雲人物與成語', bannerCls: 'duo-unit-green', stoneCls: 'duo-stone-green', ids: [1, 2], icons: ['📜', '⚔️'] },
-    { title: '第二單元：大秦帝國與楚漢', sub: '統一六國・中央集權・楚漢相爭', bannerCls: 'duo-unit-blue', stoneCls: 'duo-stone-blue', ids: [3, 4], icons: ['🏯', '🔥'] },
-    { title: '第三單元：兩漢盛世與興衰', sub: '漢武文治武功・東漢戚宦與黃巾', bannerCls: 'duo-unit-gold', stoneCls: 'duo-stone-gold', ids: [5, 6], icons: ['🐎', '👑'] }
+    { title: '春秋戰國', sub: '百家爭鳴・人物成語', bannerCls: 'duo-unit-green', stoneCls: 'duo-stone-green', ids: [1, 2], icons: ['📜', '⚔️'] },
+    { title: '秦朝・楚漢', sub: '大秦統一・楚漢相爭', bannerCls: 'duo-unit-blue', stoneCls: 'duo-stone-blue', ids: [3, 4], icons: ['🏯', '🔥'] },
+    { title: '兩漢盛衰', sub: '漢武盛世・東漢滅亡', bannerCls: 'duo-unit-gold', stoneCls: 'duo-stone-gold', ids: [5, 6], icons: ['🐎', '👑'] }
   ];
   const shortNames = ['百家爭鳴', '風雲人物', '大秦統一', '楚漢相爭', '漢武盛世', '東漢衰亡'];
 
   return `
     <div class="stack-lg animate-pop">
-      <!-- 1. Focused Single Next-Step Hero Card (Zero Clutter) -->
+      <!-- 1. Focused Single Next-Step Hero Card -->
       <section class="card home-start-card card-pad stack-md">
         <div style="display:flex; align-items:center; gap:14px;">
-          <button onclick="openToolsModal('companion')" class="subtle-box" style="font-size:34px; width:64px; height:64px; padding:0; overflow:hidden; display:flex; align-items:center; justify-content:center; flex-shrink:0; border-radius:18px;" title="更換打氣小夥伴">
+          <button onclick="openToolsModal('companion')" class="subtle-box" style="font-size:34px; width:60px; height:60px; padding:0; overflow:hidden; display:flex; align-items:center; justify-content:center; flex-shrink:0; border-radius:18px;" title="更換拍檔">
             ${av.id === 'owl' ? '<img src="/assets/heroes/xiaoshi.webp" alt="小史" class="mascot-thumb" />' : av.icon}
           </button>
           <div style="flex:1; min-width:0;">
             <div class="text-xs font-extrabold text-primary">${recBadge}</div>
             <h2 class="text-lg font-extrabold" style="margin:2px 0 0;">${recTitle}</h2>
-            <p class="text-sm text-muted" style="margin:3px 0 0;">${recDesc}</p>
           </div>
         </div>
 
@@ -2119,28 +2071,25 @@ function renderMapView() {
 
         <div class="row-between">
           <div class="home-progress-pill">
-            <span>🧭 進度 ${doneSteps}/${totalSteps} 步</span>
+            <span>進度 ${doneSteps}/${totalSteps}</span>
             <span>•</span>
-            <span>🎁 今日任務 ${questsDoneCnt}/3</span>
-            ${wrongCount > 0 ? `<span>•</span><span class="text-error">🏥 錯題 ${wrongCount}</span>` : ''}
+            <span>任務 ${questsDoneCnt}/3</span>
+            ${wrongCount > 0 ? `<span>•</span><span class="text-error">錯題 ${wrongCount}</span>` : ''}
           </div>
-          <button onclick="openOnboarding()" class="btn btn-sm btn-subtle" style="padding:5px 10px;">🧭 點樣玩？</button>
+          <button onclick="openOnboarding()" class="btn btn-sm btn-subtle" style="padding:5px 10px;">🧭 點玩？</button>
         </div>
       </section>
 
       ${allQuestsDone && !state.daily.chestClaimed ? `
         <section class="tint-warning card-pad row-between animate-pop" style="border-radius:18px;">
-          <div class="text-sm font-extrabold">🎉 太棒啦！今日 3 個小任務全部完成！</div>
-          <button onclick="claimDailyChest()" class="btn btn-primary btn-sm">🎁 領取寶箱 +50 XP</button>
+          <div class="text-sm font-extrabold">🎉 今日任務完成！</div>
+          <button onclick="claimDailyChest()" class="btn btn-primary btn-sm">🎁 領 +50 XP</button>
         </section>
       ` : ''}
 
-      <!-- 2. Clean Duolingo 6-Stage Quest Trail (Tap Any Stone to Launch) -->
+      <!-- 2. Clean Duolingo 6-Stage Quest Trail -->
       <section class="card card-pad stack-md">
-        <div>
-          <h2 class="text-base font-extrabold" style="margin:0;">🗺️ 六大中史闖關地圖</h2>
-          <div class="text-xs text-muted">直接點選任何一粒彩色關卡石階，即可揀「英雄對話」、「閃卡」或「測驗」！</div>
-        </div>
+        <h2 class="text-base font-extrabold" style="margin:0;">🗺️ 6 大關卡</h2>
 
         <div class="stack-md">
           ${units.map(u => `
@@ -2164,7 +2113,7 @@ function renderMapView() {
                   const offsetCls = localIdx % 2 === 0 ? 'offset-left' : 'offset-right';
                   return `
                     <div class="duo-step-wrap ${offsetCls}" style="${isCur ? 'margin-top:26px;' : ''}">
-                      ${isCur ? '<div class="duo-start-bubble">開始挑戰！</div>' : ''}
+                      ${isCur ? '<div class="duo-start-bubble">開始</div>' : ''}
                       <button onclick="selectMapStage(${s.id})" class="duo-stone-btn ${stoneTone}" aria-label="${s.code} ${s.title}">
                         <span>${stars >= 2 ? '★' : u.icons[localIdx]}</span>
                         ${isDue ? '<span class="quest-due-dot">重溫</span>' : ''}
@@ -2182,115 +2131,100 @@ function renderMapView() {
         </div>
       </section>
 
-      <!-- 3. Collapsible Secondary Tools Drawer (Tucked Away By Default!) -->
+      <!-- 3. Collapsible Secondary Tools Drawer -->
       <section class="stack-md">
         <button onclick="toggleMoreHomeTools()" class="more-drawer-toggle" aria-expanded="${showMoreHomeTools ? 'true' : 'false'}">
-          <span>🧰 ${showMoreHomeTools ? '收起進階工具與溫習計劃' : '展開更多工具（英雄圖鑑・小遊戲・每日任務・7日計劃・徽章）'}</span>
+          <span>🧰 ${showMoreHomeTools ? '收起更多工具' : '更多工具'}</span>
           <span>${showMoreHomeTools ? '▴' : '▾'}</span>
         </button>
 
         ${showMoreHomeTools ? `
           <div class="stack-lg animate-pop">
-            <!-- Quick Advanced Shortcuts -->
             <section class="card card-pad stack-sm">
-              <div class="text-sm font-extrabold">✨ 更多好玩與進階功能</div>
               <div class="grid-2">
-                <button onclick="openHeroGallery()" class="btn btn-sky btn-block">🦸 10 位英雄圖鑑與原聲</button>
-                <button onclick="switchTab('games')" class="btn btn-primary btn-block">🧩 配對與時序小遊戲</button>
-                <button onclick="startBossQuiz()" class="btn btn-warning btn-block">👑 15 題狀元 Boss 戰</button>
-                <button onclick="openToolsModal('reminder')" class="btn btn-subtle btn-block">🔔 設定每日溫習提醒</button>
+                <button onclick="openHeroGallery()" class="btn btn-sky btn-block">🦸 英雄圖鑑</button>
+                <button onclick="switchTab('games')" class="btn btn-primary btn-block">🧩 記憶遊戲</button>
+                <button onclick="startBossQuiz()" class="btn btn-warning btn-block">👑 15 題總測驗</button>
+                <button onclick="openToolsModal('reminder')" class="btn btn-subtle btn-block">🔔 溫習提醒</button>
               </div>
               <div class="tint-warning row-between" style="padding:10px 14px; border-radius:12px; margin-top:4px;">
-                <span class="text-xs font-bold">🌱 今日打氣：${dailyQuote}</span>
-                <button onclick="speakDailyQuote()" class="btn-speak">🔊 聽打氣</button>
+                <span class="text-xs font-bold">🌱 ${dailyQuote}</span>
+                <button onclick="speakDailyQuote()" class="btn-speak">🔊 聽</button>
               </div>
             </section>
 
-            <!-- Daily 3 Mini Quests -->
             <section class="card card-pad stack-sm">
               <div class="row-between">
-                <div>
-                  <h3 class="text-base font-extrabold" style="margin:0;">🎁 今日 3 個輕鬆小任務（＋50 XP）</h3>
-                  <div class="text-xs text-muted">每日達成 3 個微目標就已經超棒！</div>
-                </div>
+                <h3 class="text-base font-extrabold" style="margin:0;">🎁 今日任務（+50 XP）</h3>
                 ${state.daily.chestClaimed ? `
-                  <span class="tag tint-success text-success">✓ 今日已領取</span>
+                  <span class="tag tint-success text-success">✓ 已領</span>
                 ` : `
                   <button onclick="claimDailyChest()" class="btn btn-sm ${allQuestsDone ? 'btn-primary' : 'btn-subtle'}">
-                    ${allQuestsDone ? '🎉 領取寶箱 +50 XP' : '🎁 查看開箱條件'}
+                    ${allQuestsDone ? '🎁 領寶箱' : '🎁 寶箱'}
                   </button>
                 `}
               </div>
               <div class="grid-3">
                 <div class="${q1Done ? 'tint-success' : 'subtle-box'}" style="padding:12px 14px; border-radius:13px;">
-                  <div class="text-xs font-extrabold ${q1Done ? 'text-success' : 'text-primary'}">${q1Done ? '✅ 已完成' : '1️⃣ 聽讀暖身'}</div>
-                  <div class="text-sm font-bold" style="margin-top:3px;">讀 1 步引導或聽 1 次朗讀</div>
-                  <div class="text-xs text-muted">進度：${Math.min(1, state.daily.guidedOrAudio || 0)} / 1</div>
+                  <div class="text-xs font-extrabold ${q1Done ? 'text-success' : 'text-primary'}">${q1Done ? '✅' : '1.'} 聽／學 1 步</div>
+                  <div class="text-xs text-muted">${Math.min(1, state.daily.guidedOrAudio || 0)} / 1</div>
                 </div>
                 <div class="${q2Done ? 'tint-success' : 'subtle-box'}" style="padding:12px 14px; border-radius:13px;">
-                  <div class="text-xs font-extrabold ${q2Done ? 'text-success' : 'text-primary'}">${q2Done ? '✅ 已完成' : '2️⃣ 記憶鞏固'}</div>
-                  <div class="text-sm font-bold" style="margin-top:3px;">溫 5 張閃卡或答對 5 題</div>
-                  <div class="text-xs text-muted">進度：${Math.min(5, state.daily.cardsOrRight || 0)} / 5</div>
+                  <div class="text-xs font-extrabold ${q2Done ? 'text-success' : 'text-primary'}">${q2Done ? '✅' : '2.'} 閃卡／答對 5 題</div>
+                  <div class="text-xs text-muted">${Math.min(5, state.daily.cardsOrRight || 0)} / 5</div>
                 </div>
                 <div class="${q3Done ? 'tint-success' : 'subtle-box'}" style="padding:12px 14px; border-radius:13px;">
-                  <div class="text-xs font-extrabold ${q3Done ? 'text-success' : 'text-primary'}">${q3Done ? '✅ 已完成' : '3️⃣ 專注或修錯'}</div>
-                  <div class="text-sm font-bold" style="margin-top:3px;">專注 5 分鐘或修 1 條錯題</div>
-                  <div class="text-xs text-muted">專注 ${state.daily.focusMins || 0} 分・修錯 ${state.daily.healedToday || 0} 條</div>
+                  <div class="text-xs font-extrabold ${q3Done ? 'text-success' : 'text-primary'}">${q3Done ? '✅' : '3.'} 專注 5 分／修錯</div>
+                  <div class="text-xs text-muted">${state.daily.focusMins || 0}分・${state.daily.healedToday || 0}題</div>
                 </div>
               </div>
             </section>
 
-            <!-- 4 Key Progress Metrics -->
             <section class="grid-4">
               <div class="card card-pad">
-                <div class="text-xs text-muted">引導學習</div>
-                <div class="text-xl font-extrabold tabular" style="margin-top:4px;">${doneSteps} <span class="text-xs text-muted">/ ${totalSteps} 步</span></div>
+                <div class="text-xs text-muted">學習</div>
+                <div class="text-xl font-extrabold tabular" style="margin-top:4px;">${doneSteps}/${totalSteps}</div>
               </div>
               <div class="card card-pad">
-                <div class="text-xs text-muted">關卡星數</div>
-                <div class="text-xl font-extrabold tabular text-warning" style="margin-top:4px;">★ ${totalStars} <span class="text-xs text-muted">/ ${STAGES.length * 3}</span></div>
+                <div class="text-xs text-muted">星數</div>
+                <div class="text-xl font-extrabold tabular text-warning" style="margin-top:4px;">★ ${totalStars}/${STAGES.length * 3}</div>
               </div>
               <div class="card card-pad">
-                <div class="text-xs text-muted">閃卡記熟</div>
-                <div class="text-xl font-extrabold tabular text-success" style="margin-top:4px;">${masteredFc} <span class="text-xs text-muted">/ ${FLASHCARDS.length}</span></div>
+                <div class="text-xs text-muted">閃卡</div>
+                <div class="text-xl font-extrabold tabular text-success" style="margin-top:4px;">${masteredFc}/${FLASHCARDS.length}</div>
               </div>
               <div class="card card-pad" style="cursor:pointer;" onclick="switchTab('mistakes')">
-                <div class="text-xs text-muted">錯題待修 / 已修</div>
-                <div class="text-xl font-extrabold tabular" style="margin-top:4px;"><span class="text-error">${wrongCount}</span> <span class="text-xs text-muted">/ ${healedCount}</span></div>
+                <div class="text-xs text-muted">錯題</div>
+                <div class="text-xl font-extrabold tabular" style="margin-top:4px;"><span class="text-error">${wrongCount}</span> <span class="text-xs text-muted">/${healedCount}已修</span></div>
               </div>
             </section>
 
-            <!-- 7-Day Study Plan -->
             <section class="card card-pad stack-md">
               <div class="row-between">
-                <div>
-                  <h3 class="text-base font-extrabold" style="margin:0;">📅 七日反覆溫習計劃表（每日 15 分鐘）</h3>
-                  <div class="text-xs text-muted">完成每日目標打勾打卡，賺取 +20 XP！</div>
-                </div>
-                <span class="text-xs font-bold text-primary tabular">已完成 ${Object.values(state.checkedDays).filter(Boolean).length} / 7 日</span>
+                <h3 class="text-base font-extrabold" style="margin:0;">📅 7 日計劃</h3>
+                <span class="text-xs font-bold text-primary tabular">${Object.values(state.checkedDays).filter(Boolean).length} / 7</span>
               </div>
               <div class="stack-sm">
                 ${STUDY_PLAN_7DAYS.map(d => {
                   const checked = !!state.checkedDays[d.day];
                   return `
                     <div class="${checked ? 'tint-success' : 'subtle-box'}" style="padding:13px 15px; border-radius:14px; display:flex; align-items:flex-start; gap:12px;">
-                      <button onclick="toggleStudyDay(${d.day})" class="check-box ${checked ? 'checked' : ''}" aria-label="標記第${d.day}日完成">${checked ? '✓' : ''}</button>
+                      <button onclick="toggleStudyDay(${d.day})" class="check-box ${checked ? 'checked' : ''}" aria-label="第${d.day}日">${checked ? '✓' : ''}</button>
                       <div style="flex:1; min-width:0;">
                         <div class="text-sm font-bold" style="${checked ? 'text-decoration:line-through; opacity:0.75;' : ''}">${d.title}</div>
                         <div class="text-xs text-muted">${d.goal}</div>
                       </div>
-                      <button onclick="${d.day === 7 ? 'startBossQuiz()' : `openGuide(${d.stages[0]}, 0)`}" class="btn btn-sm btn-subtle">前往</button>
+                      <button onclick="${d.day === 7 ? 'startBossQuiz()' : `openGuide(${d.stages[0]}, 0)`}" class="btn btn-sm btn-subtle">去</button>
                     </div>
                   `;
                 }).join('')}
               </div>
             </section>
 
-            <!-- Achievements -->
             <section class="card card-pad stack-md">
               <div class="row-between">
-                <h3 class="text-base font-extrabold" style="margin:0;">🏅 學習成就徽章（${Object.keys(state.badges).length} / ${BADGES.length}）</h3>
-                <button onclick="confirmResetProgress()" class="btn btn-sm btn-subtle text-muted">重設本機進度</button>
+                <h3 class="text-base font-extrabold" style="margin:0;">🏅 徽章（${Object.keys(state.badges).length}/${BADGES.length}）</h3>
+                <button onclick="confirmResetProgress()" class="btn btn-sm btn-subtle text-muted">重設</button>
               </div>
               <div class="grid-4">
                 ${BADGES.map(b => {
@@ -2363,8 +2297,8 @@ function renderGuideView() {
     <div class="stack-md animate-pop">
       ${!state.tipsSeen?.guide ? `
         <div class="coach-tip-bar animate-pop">
-          <div class="text-xs font-bold">💡 <strong>小史帶路：</strong>先按「<strong>🎬 多聲線播整場劇</strong>」聽英雄傾計，拉落去答完最底條小問題就完成呢一步啦！</div>
-          <button onclick="dismissCoachTip('guide')" class="btn btn-sm btn-primary" style="flex-shrink:0;">知道啦 ✓</button>
+          <div class="text-xs font-bold">💡 聽對話 → 背口訣 → 答最底一題</div>
+          <button onclick="dismissCoachTip('guide')" class="btn btn-sm btn-primary" style="flex-shrink:0;">明白</button>
         </div>
       ` : ''}
 
@@ -2379,13 +2313,13 @@ function renderGuideView() {
       <section class="card card-pad stack-sm">
         <div class="row-between">
           <div>
-            <div class="text-xs font-bold text-primary">${stage.code}・${stage.era}・課本 ${stage.pages}</div>
+            <div class="text-xs font-bold text-primary">${stage.code}・${stage.pages}</div>
             <h2 class="text-lg font-extrabold" style="margin:2px 0 0;">${stage.title}</h2>
           </div>
           <div class="row-wrap">
-            <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'all')" class="btn-speak">🔊 朗讀重點</button>
+            <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'all')" class="btn-speak">🔊 朗讀</button>
             <button onclick="toggleMaskKeywords()" class="btn btn-sm ${maskKeywords ? 'btn-primary' : 'btn-subtle'}">
-              ${maskKeywords ? '👁️ 自測中' : '🙈 遮字自測'}
+              ${maskKeywords ? '👁️ 顯示' : '🙈 遮字'}
             </button>
           </div>
         </div>
@@ -2403,7 +2337,7 @@ function renderGuideView() {
       <section class="card card-pad stack-md ${maskKeywords ? 'mask-active' : ''}">
         <div class="row-between">
           <h3 class="text-lg font-extrabold" style="margin:0;">${step.title}</h3>
-          ${isStepDone ? '<span class="tag tint-success text-success">✓ 已完成本步</span>' : ''}
+          ${isStepDone ? '<span class="tag tint-success text-success">✓ 完成</span>' : ''}
         </div>
 
         ${(() => {
@@ -2412,26 +2346,22 @@ function renderGuideView() {
           const visibleCnt = getDialogueCount(stepKey);
           const totalLines = dlg.lines.length;
           const allShown = visibleCnt >= totalLines;
-          const userAvatar = getAvatar().icon;
           const isThisPlaying = dialogueDramaState.playing && dialogueDramaState.stepKey === stepKey;
           return `
             <div class="dialogue-theater stack-md">
               <div class="row-between">
                 <div>
-                  <div class="row-wrap">
-                    <span class="tag btn-sky">🎭 歷史人物對話小劇場</span>
-                    <span class="text-xs font-bold text-muted">📍 ${escapeHtml(dlg.scene)}</span>
-                  </div>
+                  <span class="tag btn-sky">🎭 人物對話</span>
                   <div class="text-base font-extrabold" style="margin-top:4px;">${escapeHtml(dlg.title)}</div>
                 </div>
                 <div class="row-wrap">
                   ${isThisPlaying
-                    ? `<button onclick="stopSpeech(true)" class="btn btn-sm btn-error">⏹️ 停止播劇</button>`
-                    : `<button onclick="playDialogueDrama('${stepKey}')" class="btn btn-sm btn-sky">🎬 多聲線播整場劇</button>`
+                    ? `<button onclick="stopSpeech(true)" class="btn btn-sm btn-error">⏹️ 停止</button>`
+                    : `<button onclick="playDialogueDrama('${stepKey}')" class="btn btn-sm btn-sky">🔊 播全部</button>`
                   }
-                  <button onclick="cycleSpeechRate()" class="btn btn-sm btn-subtle" title="一鍵切換語速（0.9x 至 1.8x）">⚡ ${speechPrefs.rate}x</button>
-                  <button onclick="openHeroGallery()" class="btn btn-sm btn-subtle">🦸 英雄圖鑑</button>
-                  ${!allShown ? `<button onclick="expandAllDialogue('${stepKey}')" class="btn btn-sm btn-subtle">展開全部 (${totalLines}句)</button>` : ''}
+                  <button onclick="cycleSpeechRate()" class="btn btn-sm btn-subtle" title="語速">⚡ ${speechPrefs.rate}x</button>
+                  <button onclick="openHeroGallery()" class="btn btn-sm btn-subtle">🦸 英雄</button>
+                  ${!allShown ? `<button onclick="expandAllDialogue('${stepKey}')" class="btn btn-sm btn-subtle">展開</button>` : ''}
                 </div>
               </div>
 
@@ -2442,19 +2372,18 @@ function renderGuideView() {
                   return `
                     <div class="chat-row ${ln.side} animate-pop">
                       <div class="chat-avatar-col">
-                        <button onclick="openHeroGallery('${hero.heroId}')" class="chat-avatar" title="點擊查看 ${escapeHtml(ln.speaker)} 英雄記憶卡">
+                        <button onclick="openHeroGallery('${hero.heroId}')" class="chat-avatar" title="${escapeHtml(ln.speaker)}">
                           <img src="${hero.img}" alt="${escapeHtml(ln.speaker)}" class="chat-avatar-img" />
                         </button>
                       </div>
                       <div class="chat-bubble-wrap">
                         <div class="chat-speaker-meta">
                           <strong class="${ln.side === 'right' ? 'text-primary' : 'text-sky'}">${escapeHtml(ln.speaker)}</strong>
-                          <span class="hero-code-pill">⚡ ${escapeHtml(hero.codename)}</span>
-                          <span class="text-xs font-bold text-muted">${escapeHtml(hero.voiceLabel || '')}</span>
+                          <span class="hero-code-pill">${escapeHtml(hero.codename)}</span>
                         </div>
                         <div class="chat-bubble ${speakingNow ? 'speaking-now' : ''}">
                           <div style="flex:1; min-width:0;">${formatClozeText(ln.text)}</div>
-                          <button onclick="speakDialogueLine('${stepKey}', ${li})" class="btn-speak" title="以 ${escapeHtml(ln.speaker)} 專屬聲線朗讀">🔊</button>
+                          <button onclick="speakDialogueLine('${stepKey}', ${li})" class="btn-speak" title="朗讀">🔊</button>
                         </div>
                       </div>
                     </div>
@@ -2463,27 +2392,20 @@ function renderGuideView() {
               </div>
 
               ${!allShown ? `
-                <div class="row-between" style="padding-top:2px;">
-                  <span class="text-xs text-muted">已閱讀 ${visibleCnt} / ${totalLines} 句（看完即獲 +10 XP！）</span>
-                  <button onclick="nextDialogueLine('${stepKey}')" class="btn btn-primary">
-                    👆 下一句對話 (${visibleCnt}/${totalLines}) →
-                  </button>
-                </div>
-              ` : `
-                <div class="row-between text-xs text-success font-extrabold">
-                  <span>✨ 你已經睇完這場小劇場！下面有重點筆記與口訣幫你再加深記憶 👇</span>
-                </div>
-              `}
+                <button onclick="nextDialogueLine('${stepKey}')" class="btn btn-primary btn-block">
+                  下一句 (${visibleCnt}/${totalLines}) →
+                </button>
+              ` : ''}
             </div>
           `;
         })()}
 
         <div class="tint-warning row-between" style="padding:14px 16px; border-radius:14px;">
           <div style="flex:1; min-width:200px;">
-            <div class="text-xs font-extrabold text-warning">💡 記憶口訣與速記秘笈（聽多兩次更易入腦！）</div>
+            <div class="text-xs font-extrabold text-warning">💡 記憶口訣</div>
             <div class="text-base font-bold" style="margin-top:4px;">${escapeHtml(step.mnemonic)}</div>
           </div>
-          <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'mnemonic')" class="btn-speak">🔊 聽口訣</button>
+          <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'mnemonic')" class="btn-speak">🔊 聽</button>
         </div>
 
         <ul class="bullet-list stack-sm">
@@ -2512,7 +2434,7 @@ function renderGuideView() {
         ` : ''}
 
         <div class="tint-error row-between" style="padding:13px 15px; border-radius:14px;">
-          <div class="text-sm" style="flex:1;"><strong class="text-error">⚠️ 考試重點提醒：</strong>${escapeHtml(step.trap)}</div>
+          <div class="text-sm" style="flex:1;"><strong class="text-error">⚠️ 易錯位：</strong>${escapeHtml(step.trap)}</div>
           <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'trap')" class="btn-speak">🔊</button>
         </div>
 
@@ -2520,8 +2442,8 @@ function renderGuideView() {
 
         <div class="stack-sm">
           <div class="row-between">
-            <span class="text-sm font-extrabold text-primary">⚡ 即時小檢查（答對完成本步 ＋15 XP）</span>
-            <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'check')" class="btn-speak">🔊 讀題目</button>
+            <span class="text-sm font-extrabold text-primary">⚡ 小問題</span>
+            <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'check')" class="btn-speak">🔊 讀題</button>
           </div>
           <div class="text-base font-bold">${escapeHtml(step.check.q)}</div>
           <div class="grid-2">
@@ -2648,23 +2570,20 @@ function renderFlashcardView() {
     <div class="stack-md animate-pop">
       ${!state.tipsSeen?.flashcards ? `
         <div class="coach-tip-bar animate-pop">
-          <div class="text-xs font-bold">💡 <strong>閃卡秘笈：</strong>點一下張卡就會翻去背面睇答案！記熟咗就按綠色「✅ 記熟咗」賺 XP！</div>
-          <button onclick="dismissCoachTip('flashcards')" class="btn btn-sm btn-primary" style="flex-shrink:0;">明白 ✓</button>
+          <div class="text-xs font-bold">💡 按卡翻面睇答案</div>
+          <button onclick="dismissCoachTip('flashcards')" class="btn btn-sm btn-primary" style="flex-shrink:0;">明白</button>
         </div>
       ` : ''}
       <section class="card card-pad stack-sm">
         <div class="row-between">
-          <div>
-            <h2 class="text-base font-extrabold" style="margin:0;">🃏 間隔重複語音閃卡</h2>
-            <div class="text-xs text-muted">可點擊「🔊 朗讀」邊聽邊背；按「還未記熟」會自動安排 2 張後再考你一次！</div>
-          </div>
-          <span class="text-xs font-extrabold text-success tabular">已記熟 ${masteredCount} / ${FLASHCARDS.length}</span>
+          <h2 class="text-base font-extrabold" style="margin:0;">🃏 閃卡</h2>
+          <span class="text-xs font-extrabold text-success tabular">已熟 ${masteredCount} / ${FLASHCARDS.length}</span>
         </div>
         <div class="row-wrap">
           <button onclick="setFcFilter('all')" class="btn btn-sm ${fcStageFilter === 'all' ? 'btn-primary' : 'btn-subtle'}">全部</button>
           ${STAGES.map(s => `<button onclick="setFcFilter('${s.id}')" class="btn btn-sm ${fcStageFilter === String(s.id) ? 'btn-primary' : 'btn-subtle'}">${s.code}</button>`).join('')}
           <button onclick="toggleFcUnmastered()" class="btn btn-sm ${fcOnlyUnmastered ? 'btn-warning' : 'btn-subtle'}" style="margin-left:auto;">
-            ${fcOnlyUnmastered ? '✓ 只看未熟卡片' : '只看未熟卡片'}
+            ${fcOnlyUnmastered ? '✓ 只看未熟' : '只看未熟'}
           </button>
         </div>
       </section>
@@ -2672,17 +2591,16 @@ function renderFlashcardView() {
       ${!card ? `
         <section class="card card-pad text-center stack-sm" style="padding:36px 20px;">
           <div style="font-size:44px;">🎉</div>
-          <h3 class="text-lg font-extrabold" style="margin:0;">太厲害了！這組閃卡你已全部記熟！</h3>
-          <p class="text-sm text-muted" style="margin:0;">你可以切換其他關卡，或重新抽卡反覆鞏固長期記憶。</p>
-          <div><button onclick="fcOnlyUnmastered=false; rebuildFlashcardQueue(); render();" class="btn btn-primary">重新抽卡反覆溫習</button></div>
+          <h3 class="text-lg font-extrabold" style="margin:0;">全部記熟！</h3>
+          <div><button onclick="fcOnlyUnmastered=false; rebuildFlashcardQueue(); render();" class="btn btn-primary">再溫一次</button></div>
         </section>
       ` : `
         <section class="stack-sm">
           <div class="row-between text-xs text-muted" style="padding:0 4px;">
-            <span>第 ${fcIdx + 1} / ${fcQueue.length} 張</span>
+            <span>${fcIdx + 1} / ${fcQueue.length}</span>
             <div class="row-wrap">
-              <button onclick="speakFlashcard(fcFlipped ? 'back' : 'front')" class="btn-speak">🔊 朗讀本面</button>
-              <button onclick="openToolsModal('speech')" class="btn btn-sm btn-subtle">⚙️ 語音設定</button>
+              <button onclick="speakFlashcard(fcFlipped ? 'back' : 'front')" class="btn-speak">🔊 朗讀</button>
+              <button onclick="cycleSpeechRate()" class="btn btn-sm btn-subtle">⚡ ${speechPrefs.rate}x</button>
             </div>
           </div>
 
@@ -2691,19 +2609,19 @@ function renderFlashcardView() {
               <div class="flashcard-face card">
                 <div class="row-between">
                   <span class="tag tint-primary text-primary">第${card.stage}關・${card.tag}</span>
-                  <span class="text-xs text-muted">點擊翻面看答案 ↻</span>
+                  <span class="text-xs text-muted">按此翻面 ↻</span>
                 </div>
                 <div class="text-center" style="padding:26px 8px;">
                   <div class="text-xl font-extrabold">${escapeHtml(card.front)}</div>
-                  <div class="text-sm text-muted" style="margin-top:12px;">💡 提示：${escapeHtml(card.hint)}</div>
+                  <div class="text-sm text-muted" style="margin-top:12px;">💡 ${escapeHtml(card.hint)}</div>
                 </div>
-                <div class="text-center text-xs font-bold text-primary">先在心裡說一次，再點卡片核對（大聲讀出記得更快！）</div>
+                <div class="text-center text-xs font-bold text-primary">按卡片看答案</div>
               </div>
 
               <div class="flashcard-face flashcard-back card tint-primary">
                 <div class="row-between">
-                  <span class="tag btn-primary">標準要點答案</span>
-                  <span class="text-xs text-muted">點擊翻回題面 ↻</span>
+                  <span class="tag btn-primary">答案</span>
+                  <span class="text-xs text-muted">翻回題面 ↻</span>
                 </div>
                 <div class="text-base pre-line font-bold" style="padding:18px 4px;">${escapeHtml(card.back)}</div>
                 <div class="text-sm text-muted">💡 ${escapeHtml(card.hint)}</div>
@@ -2713,13 +2631,13 @@ function renderFlashcardView() {
 
           <div class="grid-btn-3">
             <button onclick="rateFlashcard('again')" class="btn btn-error" style="flex-direction:column; padding:13px 8px;">
-              <span>😅 還未記熟</span><span class="text-xs text-muted">2 張後重考</span>
+              <span>😅 未熟</span><span class="text-xs text-muted">稍後重考</span>
             </button>
             <button onclick="rateFlashcard('learning')" class="btn btn-warning" style="flex-direction:column; padding:13px 8px;">
-              <span>🤔 有點印象</span><span class="text-xs text-muted">+5 XP</span>
+              <span>🤔 有印象</span><span class="text-xs text-muted">+5 XP</span>
             </button>
             <button onclick="rateFlashcard('mastered')" class="btn btn-success" style="flex-direction:column; padding:13px 8px;">
-              <span>✅ 完全記住</span><span class="text-xs text-muted">+12 XP</span>
+              <span>✅ 記熟</span><span class="text-xs text-muted">+12 XP</span>
             </button>
           </div>
         </section>
@@ -2824,13 +2742,10 @@ function renderQuizView() {
     return `
       <div class="stack-md animate-pop">
         <section class="card card-pad row-between">
-          <div style="flex:1; min-width:240px;">
-            <h2 class="text-lg font-extrabold" style="margin:0;">⚔️ 選擇闖關測驗</h2>
-            <p class="text-sm text-muted" style="margin:4px 0 0;">共 ${QUIZ_BANK.length} 題精選題庫（支援語音讀題＋讀解析）。答錯不是失敗，而是幫你提早找出考試陷阱！</p>
-          </div>
+          <h2 class="text-lg font-extrabold" style="margin:0;">⚔️ 測驗（共 ${QUIZ_BANK.length} 題）</h2>
           <div class="row-wrap">
-            <button onclick="startBossQuiz()" class="btn btn-primary btn-lg">👑 15 題 Boss 總戰</button>
-            ${wrongCount > 0 ? `<button onclick="startMistakeQuiz()" class="btn btn-error btn-lg">🏥 錯題特訓 (${wrongCount})</button>` : ''}
+            <button onclick="startBossQuiz()" class="btn btn-primary">👑 15 題總測驗</button>
+            ${wrongCount > 0 ? `<button onclick="startMistakeQuiz()" class="btn btn-error">🏥 重溫錯題 (${wrongCount})</button>` : ''}
           </div>
         </section>
 
@@ -2847,9 +2762,9 @@ function renderQuizView() {
                     <span class="star-text text-warning">${[1,2,3].map(n => n <= stars ? '★' : '☆').join('')}</span>
                   </div>
                   <h3 class="text-base font-extrabold" style="margin:0;">${s.title}</h3>
-                  <div class="text-xs text-muted">最高紀錄：${best !== undefined ? best + '%' : '未挑戰'}</div>
+                  <div class="text-xs text-muted">最高：${best !== undefined ? best + '%' : '—'}</div>
                 </div>
-                <button onclick="startStageQuiz(${s.id})" class="btn btn-primary btn-block">開始闖關 →</button>
+                <button onclick="startStageQuiz(${s.id})" class="btn btn-primary btn-block">開始</button>
               </div>
             `;
           }).join('')}
@@ -3284,24 +3199,23 @@ function renderMistakesView() {
   return `
     <div class="stack-lg animate-pop">
       <section class="card card-pad row-between">
-        <div class="stack-sm" style="flex:1; min-width:240px;">
-          <h2 class="text-lg font-extrabold" style="margin:0;">🏥 錯題重溫診療室（變強秘密基地）</h2>
-          <p class="text-sm text-muted" style="margin:0;">錯題是最寶貴的加分機會！在特訓中<strong>連續答對 2 次</strong>即可成功修復畢業並獲 +25 XP！點「🔊」還可以聽真人朗讀解析。</p>
-          ${weakestStage ? `<div class="text-sm font-bold text-primary">📌 貼心診斷：目前最值得先攻克 <strong>${weakestStage.code}・${weakestStage.title}</strong>（${maxErr} 條錯題）</div>` : ''}
+        <div>
+          <h2 class="text-lg font-extrabold" style="margin:0;">🏥 錯題室</h2>
+          <div class="text-xs text-muted">連對 2 次即過關</div>
+          ${weakestStage ? `<div class="text-xs font-bold text-primary" style="margin-top:4px;">弱點：${weakestStage.code}（${maxErr} 題）</div>` : ''}
         </div>
         <div class="row-wrap">
-          <button onclick="startMistakeQuiz()" class="btn ${activeIds.length === 0 ? 'btn-subtle' : 'btn-primary'} btn-lg">🚑 開始錯題修復特訓 (${activeIds.length})</button>
-          ${weakestStage ? `<button onclick="openGuide(${weakestStage.id}, 0)" class="btn btn-subtle btn-lg">重讀弱點關卡</button>` : ''}
+          <button onclick="startMistakeQuiz()" class="btn ${activeIds.length === 0 ? 'btn-subtle' : 'btn-primary'}">🚑 重溫錯題 (${activeIds.length})</button>
+          ${weakestStage ? `<button onclick="openGuide(${weakestStage.id}, 0)" class="btn btn-subtle">重讀重點</button>` : ''}
         </div>
       </section>
 
       <section class="stack-sm">
-        <h3 class="text-base font-extrabold text-error" style="margin:0;">待修復錯題（${activeIds.length} 條）</h3>
+        <h3 class="text-base font-extrabold text-error" style="margin:0;">待重溫（${activeIds.length}）</h3>
         ${activeIds.length === 0 ? `
-          <div class="card card-pad text-center stack-sm" style="padding:36px 20px;">
-            <div style="font-size:38px;">✨</div>
-            <div class="text-lg font-extrabold">好厲害！目前沒有待修復的錯題！</div>
-            <div class="text-sm text-muted">去「闖關測驗」或「Boss 戰」挑戰自己，任何需要加強的題目都會自動收錄在這裡。</div>
+          <div class="card card-pad text-center stack-sm" style="padding:30px 20px;">
+            <div style="font-size:36px;">✨</div>
+            <div class="text-base font-extrabold">暫無錯題</div>
           </div>
         ` : activeIds.map(qid => {
           const q = findQuestionById(qid);
