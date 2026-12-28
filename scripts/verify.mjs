@@ -17,7 +17,7 @@ console.log('✓ Frontend JS syntax (data.js, dialogues.js & app.js) OK');
 
 // 2. Validate curriculum & dialogue integrity
 const data = new Function(
-  dataJs + '\n' + dialoguesJs + '\nreturn { STAGES, FLASHCARDS, QUIZ_BANK, MATCH_ROUNDS, TIMELINE_ROUNDS, BADGES, STUDY_PLAN_7DAYS, STEP_DIALOGUES };'
+  dataJs + '\n' + dialoguesJs + '\nreturn { STAGES, FLASHCARDS, QUIZ_BANK, MATCH_ROUNDS, TIMELINE_ROUNDS, BADGES, STUDY_PLAN_7DAYS, STEP_DIALOGUES, HERO_ROSTER, SPEAKER_HERO_MAP };'
 )();
 assert.strictEqual(data.STAGES.length, 6, 'Expected 6 stages');
 assert.strictEqual(data.FLASHCARDS.length, 42, 'Expected 42 flashcards');
@@ -25,6 +25,10 @@ assert.strictEqual(data.QUIZ_BANK.length, 66, 'Expected 66 quiz questions');
 assert.strictEqual(data.STUDY_PLAN_7DAYS.length, 7, 'Expected 7-day study plan');
 for (const q of data.QUIZ_BANK) {
   assert(q.answer >= 0 && q.answer < q.options.length, `Invalid answer index in ${q.id}`);
+}
+for (const h of data.HERO_ROSTER) {
+  const rel = h.img.replace(/^\//, '');
+  assert(fs.existsSync(path.join(root, rel)), `Missing hero image asset: ${rel}`);
 }
 let totalDialogueLines = 0;
 for (const s of data.STAGES) {
@@ -36,11 +40,13 @@ for (const s of data.STAGES) {
       const opens = (ln.text.match(/\{\{/g) || []).length;
       const closes = (ln.text.match(/\}\}/g) || []).length;
       assert.strictEqual(opens, closes, `Unbalanced cloze braces in dialogue ${key}: ${ln.text}`);
+      const mapped = data.SPEAKER_HERO_MAP[ln.speaker];
+      assert(mapped && fs.existsSync(path.join(root, mapped.img.replace(/^\//, ''))), `Missing mapped portrait for speaker ${ln.speaker}`);
       totalDialogueLines++;
     }
   });
 }
-console.log(`✓ Curriculum & 15 character dialogues (${totalDialogueLines} lines) OK`);
+console.log(`✓ Curriculum, ${data.HERO_ROSTER.length} superhero portraits & 15 character dialogues (${totalDialogueLines} lines) OK`);
 
 // 3. Validate Vercel Serverless APIs
 const healthHandler = require(path.join(root, 'api/health.js'));

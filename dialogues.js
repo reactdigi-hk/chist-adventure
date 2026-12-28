@@ -1,5 +1,127 @@
-// 中史大冒險：15 場歷史人物穿越對話小劇場（完整涵蓋全部 6 大關卡 22 頁內容）
-// 每場對話支援：逐句互動展開、關鍵詞遮蔽自測、廣東話／普通話分角色音調連續播放
+// 中史大冒險：超級英雄漫畫風歷史人物圖鑑 ＋ 15 場歷史人物穿越對話小劇場
+// 每位歷史人物搭配原創超級英雄漫畫頭像與超能力記憶點，大大加深小朋友的視覺記憶！
+
+const HERO_ROSTER = [
+  {
+    id: 'xiaoshi',
+    name: '小史',
+    codename: '時空偵察貓頭鷹',
+    img: '/assets/heroes/xiaoshi.webp',
+    stage: 1,
+    power: '全息卷軸穿越',
+    memoryHook: '帶你穿越春秋戰國、大秦與兩漢，用口訣同對話將 22 頁中史一次過印入腦海！'
+  },
+  {
+    id: 'kongzi',
+    name: '孔子',
+    codename: '仁義光盾導師',
+    img: '/assets/heroes/kongzi.webp',
+    stage: 2,
+    power: '仁禮能量光盾',
+    memoryHook: '春秋魯國人，主張「仁、義、禮」與重建封建禮制；創私學倡「有教無類」，尊稱「萬世師表」！'
+  },
+  {
+    id: 'laozi',
+    name: '老子',
+    codename: '奇異道法宗師',
+    img: '/assets/heroes/laozi.webp',
+    stage: 1,
+    power: '陰陽時空法環',
+    memoryHook: '道家代表（老子、莊子），主張「道法自然、清靜無為」，反對爭奪與慾望！'
+  },
+  {
+    id: 'mozi',
+    name: '墨子',
+    codename: '鋼鐵機關和平俠',
+    img: '/assets/heroes/mozi.webp',
+    stage: 1,
+    power: '和平機關核心',
+    memoryHook: '墨家創始人，主張「兼愛、非攻」——平等博愛、互愛互利，反對殘害生命的攻伐兼併！'
+  },
+  {
+    id: 'goujian',
+    name: '越王勾踐',
+    codename: '金刃復仇越王',
+    img: '/assets/heroes/goujian.webp',
+    stage: 2,
+    power: '卧薪嘗膽意志刃',
+    memoryHook: '敗於吳王夫差赴吳為臣三年；返越「卧薪嘗膽」，重用范蠡、文種廿年轉弱為強、滅吳稱霸！'
+  },
+  {
+    id: 'jingke',
+    name: '荊軻',
+    codename: '暗影匕首特工',
+    img: '/assets/heroes/jingke.webp',
+    stage: 2,
+    power: '卷軸光刃奇襲',
+    memoryHook: '戰國衛國人，為報燕太子丹知遇之恩刺秦王，獻燕國地圖露出匕首——成語「圖窮匕見」！'
+  },
+  {
+    id: 'qinshihuang',
+    name: '秦始皇',
+    codename: '大秦鋼鐵龍甲帝王',
+    img: '/assets/heroes/qinshihuang.webp',
+    stage: 3,
+    power: '大一統龍甲威勢',
+    memoryHook: '「喊趙薇去演戲」前221年建立首個大一統王朝！設皇帝制（朕制詔）、三公九卿、郡縣制、半兩錢、小篆、靈渠與長城！'
+  },
+  {
+    id: 'xiangyu',
+    name: '項羽',
+    codename: '西楚雷霆霸王',
+    img: '/assets/heroes/xiangyu.webp',
+    stage: 4,
+    power: '雷電破軍霸王戟',
+    memoryHook: '前207鉅鹿之戰以少勝多破秦主力；惜自負輕敵、不善用人，前202垓下「四面楚歌」、烏江自刎！'
+  },
+  {
+    id: 'liubang',
+    name: '劉邦',
+    codename: '草根聯盟領袖',
+    img: '/assets/heroes/liubang.webp',
+    stage: 4,
+    power: '赤龍聚賢號召力',
+    memoryHook: '平民小吏出身，前206先入咸陽受子嬰投降；廣納賢士從善如流，鴻溝和約「西屬漢東屬楚」，前202建立漢朝！'
+  },
+  {
+    id: 'hanxin',
+    name: '韓信',
+    codename: '背水神算戰術師',
+    img: '/assets/heroes/hanxin.webp',
+    stage: 4,
+    power: '全息兵法水浪陣',
+    memoryHook: '漢軍王牌大將！在井陘之戰故意背水布陣激發士兵求生意志大破趙軍——成語「背水一戰」！'
+  }
+];
+
+const SPEAKER_HERO_MAP = {
+  '小史': { img: '/assets/heroes/xiaoshi.webp', codename: '時空偵察貓頭鷹', heroId: 'xiaoshi' },
+  '孟嘗君': { img: '/assets/heroes/hanxin.webp', codename: '四公子聯盟隊長', heroId: 'hanxin' },
+  '孔子': { img: '/assets/heroes/kongzi.webp', codename: '仁義光盾導師', heroId: 'kongzi' },
+  '老子': { img: '/assets/heroes/laozi.webp', codename: '奇異道法宗師', heroId: 'laozi' },
+  '墨子': { img: '/assets/heroes/mozi.webp', codename: '鋼鐵機關和平俠', heroId: 'mozi' },
+  '韓非': { img: '/assets/heroes/mozi.webp', codename: '法家鋼鐵判官', heroId: 'mozi' },
+  '荀子': { img: '/assets/heroes/kongzi.webp', codename: '稷下博學宗師', heroId: 'kongzi' },
+  '越王勾踐': { img: '/assets/heroes/goujian.webp', codename: '金刃復仇越王', heroId: 'goujian' },
+  '蘇秦': { img: '/assets/heroes/hanxin.webp', codename: '六國合縱外交俠', heroId: 'hanxin' },
+  '荊軻': { img: '/assets/heroes/jingke.webp', codename: '暗影匕首特工', heroId: 'jingke' },
+  '范雎': { img: '/assets/heroes/hanxin.webp', codename: '遠交近攻戰略師', heroId: 'hanxin' },
+  '秦始皇': { img: '/assets/heroes/qinshihuang.webp', codename: '大秦鋼鐵龍甲帝王', heroId: 'qinshihuang' },
+  '李斯': { img: '/assets/heroes/mozi.webp', codename: '統一大工程師', heroId: 'mozi' },
+  '陳勝': { img: '/assets/heroes/jingke.webp', codename: '大澤鄉起義先鋒', heroId: 'jingke' },
+  '正方辯手': { img: '/assets/heroes/liubang.webp', codename: '歷史正方代表', heroId: 'liubang' },
+  '反方辯手': { img: '/assets/heroes/xiangyu.webp', codename: '歷史反方代表', heroId: 'xiangyu' },
+  '項羽': { img: '/assets/heroes/xiangyu.webp', codename: '西楚雷霆霸王', heroId: 'xiangyu' },
+  '劉邦': { img: '/assets/heroes/liubang.webp', codename: '草根聯盟領袖', heroId: 'liubang' },
+  '韓信': { img: '/assets/heroes/hanxin.webp', codename: '背水神算戰術師', heroId: 'hanxin' },
+  '漢武帝': { img: '/assets/heroes/qinshihuang.webp', codename: '西漢星河雄主', heroId: 'qinshihuang' },
+  '董仲舒': { img: '/assets/heroes/kongzi.webp', codename: '獨尊儒術大軍師', heroId: 'kongzi' },
+  '霍去病': { img: '/assets/heroes/goujian.webp', codename: '閃電驃騎先鋒', heroId: 'goujian' },
+  '張騫': { img: '/assets/heroes/hanxin.webp', codename: '絲路星際探險家', heroId: 'hanxin' },
+  '光武帝劉秀': { img: '/assets/heroes/liubang.webp', codename: '洛陽中興之主', heroId: 'liubang' },
+  '太學生': { img: '/assets/heroes/kongzi.webp', codename: '正義太學俠士', heroId: 'kongzi' },
+  '張角': { img: '/assets/heroes/laozi.webp', codename: '黃巾雷電道師', heroId: 'laozi' }
+};
 
 const STEP_DIALOGUES = {
   '1_0': {

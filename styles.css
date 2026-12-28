@@ -998,36 +998,51 @@ table.study-table tr:last-child td { border-bottom: none; }
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  width: 56px;
+  width: 64px;
+}
+@media (min-width: 640px) {
+  .chat-avatar-col { width: 74px; }
 }
 
 .chat-avatar {
-  width: 48px;
-  height: 48px;
-  border-radius: 999px;
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  overflow: hidden;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
+  font-size: 26px;
   background: var(--surface);
-  border: 2px solid var(--border);
-  border-bottom: 4px solid var(--border-lip);
+  border: 3px solid var(--border);
+  border-bottom: 5px solid var(--border-lip);
+  box-shadow: var(--shadow-xs);
+  transition: transform 0.16s ease;
+}
+@media (min-width: 640px) {
+  .chat-avatar { width: 70px; height: 70px; border-radius: 20px; }
+}
+.chat-avatar:hover { transform: scale(1.07) rotate(-2deg); }
+.chat-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .chat-row.right .chat-avatar {
   border-color: var(--primary);
   border-bottom-color: var(--primary-lip);
-  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
 }
 .chat-row.left .chat-avatar {
   border-color: var(--sky);
   border-bottom-color: var(--sky-lip);
-  background: color-mix(in srgb, var(--sky) 12%, var(--surface));
 }
 
 .chat-bubble-wrap {
   flex: 1;
   min-width: 0;
-  max-width: 84%;
+  max-width: 82%;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1038,8 +1053,9 @@ table.study-table tr:last-child td { border-bottom: none; }
 
 .chat-speaker-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-size: 12px;
   padding: 0 4px;
 }
@@ -1047,9 +1063,19 @@ table.study-table tr:last-child td { border-bottom: none; }
   flex-direction: row-reverse;
 }
 
+.hero-code-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: color-mix(in srgb, var(--gold) 18%, var(--surface));
+  color: var(--warning);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
+}
+
 .chat-bubble {
   position: relative;
-  padding: 13px 16px;
+  padding: 13px 15px;
   border-radius: 18px;
   font-size: var(--fs-base);
   line-height: 1.68;
@@ -1076,5 +1102,51 @@ table.study-table tr:last-child td { border-bottom: none; }
 .chat-bubble.speaking-now {
   border-color: var(--gold) !important;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold) 28%, transparent);
+}
+
+/* Collectible Superhero History Gallery Cards */
+.hero-card-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+@media (min-width: 520px) {
+  .hero-card-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+.hero-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-bottom: 4px solid var(--border-lip);
+}
+.hero-card.focused {
+  border-color: var(--gold);
+  border-bottom-color: var(--gold-lip);
+  background: color-mix(in srgb, var(--gold) 9%, var(--surface));
+}
+.hero-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hero-card-img {
+  width: 78px;
+  height: 78px;
+  border-radius: 16px;
+  object-fit: cover;
+  border: 3px solid var(--primary);
+  flex-shrink: 0;
+}
+.mascot-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
 }
 

@@ -902,11 +902,67 @@ async function fetchLeaderboard() {
   }
 }
 
+let heroFocusId = null;
+
 function openCloudModal() { activeModal = 'cloud'; cloudModalTab = 'account'; renderModal(); }
 function openToolsModal(tab = 'timer') { activeModal = 'tools'; toolsModalTab = tab; renderModal(); }
+function openHeroGallery(heroId = null) { activeModal = 'heroes'; heroFocusId = heroId; renderModal(); }
 function closeAllModals() { activeModal = null; renderModal(); }
 function switchCloudModalTab(tab) { cloudModalTab = tab; if (tab === 'leaderboard') fetchLeaderboard(); else renderModal(); }
 function switchToolsModalTab(tab) { toolsModalTab = tab; renderModal(); }
+
+function getSpeakerHero(speaker) {
+  if (typeof SPEAKER_HERO_MAP !== 'undefined' && SPEAKER_HERO_MAP[speaker]) {
+    return SPEAKER_HERO_MAP[speaker];
+  }
+  return { img: '/assets/heroes/xiaoshi.webp', codename: '歷史英雄', heroId: 'xiaoshi' };
+}
+
+function speakHeroHook(heroId) {
+  const h = (typeof HERO_ROSTER !== 'undefined') ? HERO_ROSTER.find(x => x.id === heroId) : null;
+  if (!h) return;
+  speakText(`${h.name}，稱號${h.codename}。超能力：${h.power}。記憶要點：${h.memoryHook}`);
+}
+
+function renderHeroGalleryModal() {
+  const roster = (typeof HERO_ROSTER !== 'undefined') ? HERO_ROSTER : [];
+  const ordered = heroFocusId
+    ? [...roster.filter(h => h.id === heroFocusId), ...roster.filter(h => h.id !== heroFocusId)]
+    : roster;
+  return `
+    <div class="modal-backdrop" onclick="if(event.target===this) closeAllModals()">
+      <div class="modal-panel stack-md animate-pop" role="dialog" aria-modal="true" aria-label="中史超能英雄圖鑑">
+        <div class="row-between">
+          <div>
+            <div class="text-xs font-extrabold text-sky">🦸 超級英雄 × 中國歷史・視覺記憶圖鑑</div>
+            <h2 class="text-lg font-extrabold" style="margin:2px 0 0;">10 位中史超能英雄檔案</h2>
+          </div>
+          <button onclick="closeAllModals()" class="btn btn-sm btn-subtle">✕ 關閉</button>
+        </div>
+        <p class="text-xs text-muted" style="margin:0;">記住每位英雄嘅造型同「必殺記憶招式」，考試見到人名就會即刻浮現畫面！</p>
+        <div class="hero-card-grid">
+          ${ordered.map(h => `
+            <article class="hero-card ${h.id === heroFocusId ? 'focused' : ''}">
+              <div class="hero-card-top">
+                <img src="${h.img}" alt="${escapeHtml(h.name)}" class="hero-card-img" />
+                <div style="min-width:0; flex:1;">
+                  <div class="text-base font-extrabold">${escapeHtml(h.name)}</div>
+                  <span class="hero-code-pill">${escapeHtml(h.codename)}</span>
+                  <div class="text-xs text-sky font-bold" style="margin-top:4px;">⚡ ${escapeHtml(h.power)}</div>
+                </div>
+              </div>
+              <div class="text-xs text-muted" style="line-height:1.55;">${escapeHtml(h.memoryHook)}</div>
+              <div class="row-between" style="margin-top:auto;">
+                <button onclick="speakHeroHook('${h.id}')" class="btn-speak">🔊 聽英雄要點</button>
+                <button onclick="closeAllModals(); openGuide(${h.stage}, 0);" class="btn btn-sm btn-primary">去第${h.stage}關 →</button>
+              </div>
+            </article>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
 
 function submitCloudForm(e) {
   e.preventDefault();
@@ -938,6 +994,11 @@ function copyShareUrl() {
 function renderModal() {
   const root = document.getElementById('modal-root');
   if (!activeModal) { root.innerHTML = ''; return; }
+
+  if (activeModal === 'heroes') {
+    root.innerHTML = renderHeroGalleryModal();
+    return;
+  }
 
   if (activeModal === 'tools') {
     root.innerHTML = renderToolsModal();
@@ -1369,7 +1430,17 @@ function updateHud() {
   const wrongCount = getActiveWrongIds().length;
 
   const avatarEl = document.getElementById('hud-avatar-btn');
-  if (avatarEl) avatarEl.textContent = av.icon;
+  if (avatarEl) {
+    if (av.id === 'owl') {
+      avatarEl.style.padding = '0';
+      avatarEl.style.overflow = 'hidden';
+      avatarEl.innerHTML = '<img src="/assets/heroes/xiaoshi.webp" alt="小史" class="mascot-thumb" />';
+    } else {
+      avatarEl.style.padding = '';
+      avatarEl.style.overflow = '';
+      avatarEl.textContent = av.icon;
+    }
+  }
   const rankEl = document.getElementById('hud-rank');
   if (rankEl) rankEl.textContent = `${info.rank.badge} ${info.rank.name}`;
   const xpEl = document.getElementById('hud-xp');
@@ -1525,7 +1596,9 @@ function renderMapView() {
       <section class="card card-pad stack-md">
         <div class="row-between">
           <div style="display:flex; align-items:flex-start; gap:14px; flex:1; min-width:250px;">
-            <button onclick="openToolsModal('companion')" class="subtle-box" style="font-size:36px; width:60px; height:60px; display:flex; align-items:center; justify-content:center; flex-shrink:0;" title="更換打氣小夥伴">${av.icon}</button>
+            <button onclick="openToolsModal('companion')" class="subtle-box" style="font-size:36px; width:66px; height:66px; padding:0; overflow:hidden; display:flex; align-items:center; justify-content:center; flex-shrink:0;" title="更換打氣小夥伴">
+              ${av.id === 'owl' ? '<img src="/assets/heroes/xiaoshi.webp" alt="小史" class="mascot-thumb" />' : av.icon}
+            </button>
             <div class="stack-sm" style="margin-top:0;">
               <div class="text-xs font-extrabold text-primary">${av.name} 為你打氣・連續溫習第 ${state.streakDays || 1} 日 🔥</div>
               <h2 class="text-lg font-extrabold" style="margin:0;">${recTitle}</h2>
@@ -1534,7 +1607,8 @@ function renderMapView() {
           </div>
           <div class="row-wrap">
             <button onclick="${recAction}" class="btn btn-primary btn-lg">立即出發 →</button>
-            <button onclick="openToolsModal('timer')" class="btn btn-subtle btn-lg">⏱️ 開 15 分鐘專注</button>
+            <button onclick="openHeroGallery()" class="btn btn-sky btn-lg">🦸 英雄圖鑑</button>
+            <button onclick="openToolsModal('timer')" class="btn btn-subtle">⏱️ 15分鐘專注</button>
           </div>
         </div>
         <div class="tint-warning row-between" style="padding:10px 14px; border-radius:12px;">
@@ -1926,6 +2000,7 @@ function renderGuideView() {
                     ? `<button onclick="stopSpeech()" class="btn btn-sm btn-error">⏹️ 停止播劇</button>`
                     : `<button onclick="playDialogueDrama('${stepKey}')" class="btn btn-sm btn-sky">🎬 語音播整場劇</button>`
                   }
+                  <button onclick="openHeroGallery()" class="btn btn-sm btn-subtle">🦸 英雄圖鑑</button>
                   ${!allShown ? `<button onclick="expandAllDialogue('${stepKey}')" class="btn btn-sm btn-subtle">展開全部 (${totalLines}句)</button>` : ''}
                 </div>
               </div>
@@ -1933,15 +2008,18 @@ function renderGuideView() {
               <div class="chat-stream">
                 ${dlg.lines.slice(0, visibleCnt).map((ln, li) => {
                   const speakingNow = dialogueDramaState.stepKey === stepKey && dialogueDramaState.lineIdx === li;
-                  const avIcon = ln.speaker === '小史' ? userAvatar : ln.avatar;
+                  const hero = getSpeakerHero(ln.speaker);
                   return `
                     <div class="chat-row ${ln.side} animate-pop">
                       <div class="chat-avatar-col">
-                        <div class="chat-avatar">${avIcon}</div>
+                        <button onclick="openHeroGallery('${hero.heroId}')" class="chat-avatar" title="點擊查看 ${escapeHtml(ln.speaker)} 英雄記憶卡">
+                          <img src="${hero.img}" alt="${escapeHtml(ln.speaker)}" class="chat-avatar-img" />
+                        </button>
                       </div>
                       <div class="chat-bubble-wrap">
                         <div class="chat-speaker-meta">
                           <strong class="${ln.side === 'right' ? 'text-primary' : 'text-sky'}">${escapeHtml(ln.speaker)}</strong>
+                          <span class="hero-code-pill">⚡ ${escapeHtml(hero.codename)}</span>
                           <span class="text-muted">${escapeHtml(ln.role)}</span>
                         </div>
                         <div class="chat-bubble ${speakingNow ? 'speaking-now' : ''}">
