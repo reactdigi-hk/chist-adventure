@@ -11,20 +11,20 @@
 <body>
   <header class="app-header">
     <div class="container header-inner">
-      <!-- Clean, uncluttered top bar (max 3 calm actions) -->
+      <!-- Ultra-clean top bar (only 2 calm actions; Cloud Sync tucked inside Settings) -->
       <div class="header-top">
         <div class="brand">
           <button id="hud-avatar-btn" onclick="openToolsModal('companion')" class="brand-seal" title="切換打氣小夥伴">🦉</button>
           <div style="min-width:0;">
             <h1 class="brand-title">中史大冒險</h1>
             <div class="brand-meta">
-              <span id="hud-rank" class="font-bold text-primary">📜 書童</span>
-              <span>•</span>
-              <span id="hud-xp" class="tabular font-bold">0 XP</span>
-              <span>•</span>
               <span id="hud-streak" class="tabular font-bold text-warning">🔥 1日</span>
+              <span>•</span>
+              <span id="hud-stars" class="tabular font-bold text-primary">★ 0/18</span>
               <span class="hide-xs">•</span>
-              <span id="hud-stars" class="hide-xs tabular">★ 0/18</span>
+              <span id="hud-rank" class="hide-xs font-bold text-muted">📜 書童</span>
+              <span class="hide-xs">•</span>
+              <span id="hud-xp" class="hide-xs tabular font-bold">0 XP</span>
             </div>
           </div>
         </div>
@@ -33,11 +33,8 @@
           <button id="btn-timer-open" onclick="openToolsModal('timer')" class="btn btn-sm btn-subtle" title="專注溫習計時器">
             ⏱️ <span class="hide-xs">計時</span>
           </button>
-          <button id="btn-display-open" onclick="openToolsModal('display')" class="btn btn-sm btn-subtle" title="字體大小、語音朗讀、提醒與夜間模式">
-            Aa <span class="hide-xs">設定</span>
-          </button>
-          <button id="btn-cloud-sync" onclick="openCloudModal()" class="btn btn-sm btn-subtle" title="學習代號雲端同步">
-            ☁️ <span class="hide-xs">同步</span>
+          <button id="btn-display-open" onclick="openToolsModal('speech')" class="btn btn-sm btn-subtle" title="語音男聲、字體大小、提醒、雲端同步與新手教學">
+            ⚙️ <span class="hide-xs">設定</span>
           </button>
         </div>
       </div>

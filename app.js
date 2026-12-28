@@ -68,7 +68,9 @@ const defaultState = () => ({
     healedToday: 0,
     chestClaimed: false
   },
-  reminderTime: '20:00'
+  reminderTime: '20:00',
+  onboarded: false,
+  tipsSeen: {}
 });
 
 let state = loadState();
@@ -77,7 +79,7 @@ let cloudStatus = { checked: false, enabled: false, syncing: false, lastSyncedAt
 let syncTimer = null;
 
 let fontSize = loadFontSize();
-let speechPrefs = loadSpeechPrefs(); // { lang: 'zh-HK', rate: 0.95, autoRead: false }
+let speechPrefs = loadSpeechPrefs(); // { lang: 'zh-HK', rate: 1.2, voice: 'narrator', autoRead: false }
 let isSpeaking = false;
 
 // Focus Timer transient state
@@ -93,6 +95,7 @@ let timerState = {
 let currentTab = 'map';
 let selectedMapStageId = null;
 let mapViewMode = 'trail'; // 'trail' | 'list'
+let showMoreHomeTools = false;
 let guideStageId = 1;
 let guideStepIdx = 0;
 let maskKeywords = false;
@@ -111,10 +114,11 @@ let gameView = 'menu';
 let matchSession = null;
 let timelineSession = null;
 
-// Modals: null | 'cloud' | 'tools'
+// Modals: null | 'onboarding' | 'stage' | 'heroes' | 'cloud' | 'tools'
 let activeModal = null;
+let onboardingStep = 0;
 let cloudModalTab = 'account'; // 'account' | 'leaderboard'
-let toolsModalTab = 'display'; // 'display' | 'timer' | 'speech' | 'reminder' | 'companion'
+let toolsModalTab = 'speech'; // 'display' | 'timer' | 'speech' | 'reminder' | 'companion'
 let leaderboardCache = null;
 let leaderboardLoading = false;
 
@@ -130,6 +134,8 @@ function ensureDailyAndStreak(st) {
   if (!st.stageLastStudied) st.stageLastStudied = {};
   if (!st.avatarId) st.avatarId = 'owl';
   if (!st.reminderTime) st.reminderTime = '20:00';
+  if (!st.tipsSeen) st.tipsSeen = {};
+  if (typeof st.onboarded !== 'boolean') st.onboarded = false;
 
   if (st.lastVisitDate && st.lastVisitDate !== today) {
     const prev = new Date(st.lastVisitDate + 'T00:00:00');
@@ -743,7 +749,7 @@ function setSpeechRate(rate, silent = false) {
   saveSpeechPrefs();
   const speedBtn = document.getElementById('speech-strip-speed');
   if (speedBtn) speedBtn.textContent = `⚡ ${speechPrefs.rate}x`;
-  if (activeModal === 'tools') renderModal();
+  if (activeModal === 'tools' || activeModal === 'onboarding') renderModal();
   if (currentTab === 'guide') render();
   if (!silent) showToast(`⚡ 語速已調至 ${speechPrefs.rate}x`, 'primary');
 }
@@ -1298,9 +1304,154 @@ function copyShareUrl() {
   }
 }
 
+function openOnboarding() {
+  onboardingStep = 0;
+  activeModal = 'onboarding';
+  renderModal();
+}
+
+function setOnboardingStep(step) {
+  stopSpeech(false);
+  onboardingStep = Math.max(0, Math.min(2, step));
+  playTone('good');
+  renderModal();
+}
+
+function finishOnboarding(goToStage1 = false) {
+  stopSpeech(false);
+  state.onboarded = true;
+  saveState();
+  activeModal = null;
+  renderModal();
+  if (goToStage1) {
+    playTone('win');
+    showToast('🚀 出發！先聽聽英雄對話，輕鬆開始第 1 關！', 'success');
+    openGuide(1, 0);
+  } else {
+    render();
+    showToast('🗺️ 隨時點擊綠色按鈕或彩色關卡出發！', 'primary');
+  }
+}
+
+function dismissCoachTip(key) {
+  if (!state.tipsSeen) state.tipsSeen = {};
+  state.tipsSeen[key] = true;
+  saveState();
+  render();
+}
+
+function toggleMoreHomeTools() {
+  showMoreHomeTools = !showMoreHomeTools;
+  render();
+}
+
+function renderOnboardingModal() {
+  const dots = [0, 1, 2].map(i =>
+    `<span class="onboard-dot ${i === onboardingStep ? 'active' : i < onboardingStep ? 'done' : ''}"></span>`
+  ).join('');
+
+  return `
+    <div class="modal-backdrop">
+      <div class="modal-panel onboard-panel stack-md animate-pop" role="dialog" aria-modal="true" aria-label="新手帶路・3步開始中史大冒險">
+        <div class="row-between">
+          <span class="tag btn-sky">🧭 新手帶路（第 ${onboardingStep + 1} / 3 步）</span>
+          <button onclick="finishOnboarding(false)" class="btn btn-sm btn-subtle">跳過</button>
+        </div>
+
+        <div class="onboard-dots">${dots}</div>
+
+        ${onboardingStep === 0 ? `
+          <div class="stack-md text-center">
+            <div class="onboard-hero-row">
+              <img src="/assets/heroes/xiaoshi.webp" alt="小史" class="onboard-hero-img" />
+              <img src="/assets/heroes/qinshihuang.webp" alt="秦始皇" class="onboard-hero-img" style="border-color: var(--gold);" />
+            </div>
+            <div class="stack-sm">
+              <h2 class="text-xl font-extrabold" style="margin:0;">歡迎嚟到「中史大冒險」！</h2>
+              <p class="text-sm text-muted" style="margin:0;">唔使死背 22 頁課本！我係<strong>小史</strong>，我會搵秦始皇、項羽、孔子用<strong>英雄男聲</strong>同你傾計，聽完故事就記實！</p>
+            </div>
+
+            <div class="subtle-box card-pad stack-sm" style="text-align:left;">
+              <div class="text-xs font-extrabold text-primary">🔊 先開聲試聽秦始皇打招呼（可自選語言與語速）：</div>
+              <button onclick="speakText('哈哈！朕係秦始皇！今日由我同各位英雄陪你極速溫中史，準備好闖關未？', { voice: 'emperor', speaker: '秦始皇' })" class="btn btn-sky btn-block">
+                👑 按此試聽「秦始皇」英雄男聲
+              </button>
+              <div class="row-wrap" style="justify-content:center; padding-top:4px;">
+                <button onclick="setSpeechLang('zh-HK')" class="btn btn-sm ${speechPrefs.lang === 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">🇭🇰 廣東話</button>
+                <button onclick="setSpeechLang('zh-TW')" class="btn btn-sm ${speechPrefs.lang !== 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">🇹🇼 普通話</button>
+                <button onclick="setSpeechRate(1.2)" class="btn btn-sm ${Math.abs(Number(speechPrefs.rate) - 1.2) < 0.06 ? 'btn-primary' : 'btn-subtle'}">🚶 1.2x</button>
+                <button onclick="setSpeechRate(1.4)" class="btn btn-sm ${Math.abs(Number(speechPrefs.rate) - 1.4) < 0.06 ? 'btn-primary' : 'btn-subtle'}">🐇 1.4x</button>
+                <button onclick="setSpeechRate(1.6)" class="btn btn-sm ${Math.abs(Number(speechPrefs.rate) - 1.6) < 0.06 ? 'btn-primary' : 'btn-subtle'}">⚡ 1.6x</button>
+              </div>
+            </div>
+
+            <button onclick="setOnboardingStep(1)" class="btn btn-primary btn-lg btn-block">好正！睇下點樣玩 →</button>
+          </div>
+        ` : onboardingStep === 1 ? `
+          <div class="stack-md">
+            <div class="text-center stack-sm">
+              <h2 class="text-xl font-extrabold" style="margin:0;">溫習好簡單，記住 3 步就夠！</h2>
+              <p class="text-sm text-muted" style="margin:0;">每日只要 10 至 15 分鐘，跟住以下順序就一定記熟：</p>
+            </div>
+
+            <div class="stack-sm">
+              <div class="onboard-step-item">
+                <div class="onboard-step-num">🎭</div>
+                <div>
+                  <div class="text-base font-extrabold">第 1 步：睇英雄對話小劇場</div>
+                  <div class="text-xs text-muted">聽英雄男聲講故事＋順口溜口訣，答 1 條簡單題就過關！</div>
+                </div>
+              </div>
+              <div class="onboard-step-item">
+                <div class="onboard-step-num">🃏</div>
+                <div>
+                  <div class="text-base font-extrabold">第 2 步：翻閃卡鎖實記憶</div>
+                  <div class="text-xs text-muted">按一下閃卡即翻牌兼聽男聲答案，30 秒複習最關鍵考點！</div>
+                </div>
+              </div>
+              <div class="onboard-step-item">
+                <div class="onboard-step-num">⚔️</div>
+                <div>
+                  <div class="text-base font-extrabold">第 3 步：闖關儲星星（答錯唔怕！）</div>
+                  <div class="text-xs text-muted">答錯嘅題會自動入「🏥 錯題室」，溫多兩次就變成必得分！</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <button onclick="setOnboardingStep(0)" class="btn btn-subtle btn-block">← 上一步</button>
+              <button onclick="setOnboardingStep(2)" class="btn btn-primary btn-block">明白晒！準備出發 →</button>
+            </div>
+          </div>
+        ` : `
+          <div class="stack-md text-center">
+            <div class="onboard-hero-row">
+              <img src="/assets/heroes/kongzi.webp" alt="孔子" class="onboard-hero-img" style="border-color: var(--sky);" />
+            </div>
+            <div class="stack-sm">
+              <h2 class="text-xl font-extrabold" style="margin:0;">準備好開始第 1 關未？</h2>
+              <p class="text-sm text-muted" style="margin:0;">我哋會先去<strong>「第一關・百家爭鳴」</strong>，見下孟嘗君同孔子點樣講解戰國人才大爆發！（其他進階工具已經幫你收起喺主頁下面，唔會阻住你！）</p>
+            </div>
+
+            <div class="stack-sm">
+              <button onclick="finishOnboarding(true)" class="btn btn-primary btn-lg btn-block">🚀 立即開始第 1 關：百家爭鳴！</button>
+              <button onclick="finishOnboarding(false)" class="btn btn-subtle btn-block">🗺️ 先睇精簡主頁地圖</button>
+            </div>
+          </div>
+        `}
+      </div>
+    </div>
+  `;
+}
+
 function renderModal() {
   const root = document.getElementById('modal-root');
   if (!activeModal) { root.innerHTML = ''; return; }
+
+  if (activeModal === 'onboarding') {
+    root.innerHTML = renderOnboardingModal();
+    return;
+  }
 
   if (activeModal === 'stage') {
     root.innerHTML = renderStageLaunchModal();
@@ -1439,12 +1590,14 @@ function renderToolsModal() {
           <button onclick="closeAllModals()" class="btn btn-sm btn-subtle">✕ 關閉</button>
         </div>
 
-        <div class="step-strip">
-          <button onclick="switchToolsModalTab('display')" class="btn btn-sm ${toolsModalTab === 'display' ? 'btn-primary' : 'btn-subtle'}">Aa 顯示與字體</button>
+        <div class="modal-tabs">
+          <button onclick="switchToolsModalTab('speech')" class="btn btn-sm ${toolsModalTab === 'speech' ? 'btn-primary' : 'btn-subtle'}">🗣️ 語音男聲</button>
+          <button onclick="switchToolsModalTab('display')" class="btn btn-sm ${toolsModalTab === 'display' ? 'btn-primary' : 'btn-subtle'}">Aa 字體與夜間</button>
           <button onclick="switchToolsModalTab('timer')" class="btn btn-sm ${toolsModalTab === 'timer' ? 'btn-primary' : 'btn-subtle'}">⏱️ 專注計時</button>
-          <button onclick="switchToolsModalTab('speech')" class="btn btn-sm ${toolsModalTab === 'speech' ? 'btn-primary' : 'btn-subtle'}">🗣️ 語音朗讀</button>
-          <button onclick="switchToolsModalTab('reminder')" class="btn btn-sm ${toolsModalTab === 'reminder' ? 'btn-primary' : 'btn-subtle'}">🔔 重溫提醒</button>
+          <button onclick="switchToolsModalTab('reminder')" class="btn btn-sm ${toolsModalTab === 'reminder' ? 'btn-primary' : 'btn-subtle'}">🔔 每日提醒</button>
           <button onclick="switchToolsModalTab('companion')" class="btn btn-sm ${toolsModalTab === 'companion' ? 'btn-primary' : 'btn-subtle'}">🦉 小夥伴</button>
+          <button onclick="openCloudModal()" class="btn btn-sm btn-subtle">☁️ 雲端同步</button>
+          <button onclick="openOnboarding()" class="btn btn-sm btn-subtle">🧭 新手帶路</button>
         </div>
 
         ${toolsModalTab === 'display' ? `
@@ -1871,7 +2024,7 @@ function render() {
   else if (currentTab === 'mistakes') root.innerHTML = renderMistakesView();
 }
 
-// -------------------- VIEW 1: MAP, POSITIVE CHEER & DAILY QUESTS --------------------
+// -------------------- VIEW 1: CLEAN KID-FRIENDLY HOME & QUEST MAP --------------------
 function renderMapView() {
   const av = getAvatar();
   const totalStars = STAGES.reduce((acc, s) => acc + (state.stageStars[s.id] || 0), 0);
@@ -1889,337 +2042,271 @@ function renderMapView() {
   const q1Done = (state.daily.guidedOrAudio || 0) >= 1;
   const q2Done = (state.daily.cardsOrRight || 0) >= 5;
   const q3Done = (state.daily.focusMins || 0) >= 5 || (state.daily.healedToday || 0) >= 1;
-  const allQuestsDone = q1Done && q2Done && q3Done;
+  const questsDoneCnt = [q1Done, q2Done, q3Done].filter(Boolean).length;
+  const allQuestsDone = questsDoneCnt === 3;
 
-  // Smart next step
-  let recTitle = '開始第一關：百家爭鳴引導學習';
-  let recDesc = '開 15 分鐘計時器，一邊聽語音朗讀一邊記口訣，輕鬆踏出第一步！';
+  // Smart single next step
+  let recBadge = '今日只需做呢一步 👇';
+  let recTitle = '第 1 關：百家爭鳴與稷下學宮';
+  let recDesc = '先聽小史同歷史英雄傾計，輕鬆記熟戰國第一課！';
+  let recBtnText = '🚀 立即開始第 1 關 →';
   let recAction = 'openGuide(1, 0)';
+
   if (wrongCount >= 3) {
-    recTitle = `好機會！去「錯題診療室」變強（${wrongCount} 條待修復）`;
-    recDesc = '每克服 1 條錯題就等於真正考試多拿一分！連對 2 次即畢業兼獲 +25 XP！';
+    recBadge = `變強好機會・${wrongCount} 條錯題待修復`;
+    recTitle = '去「錯題診療室」變強！';
+    recDesc = '每克服 1 條錯題就等於真正考試多拿一分，連對 2 次即賺 +25 XP！';
+    recBtnText = '🚑 立即修復錯題 →';
     recAction = 'startMistakeQuiz()';
   } else if (dueStages.length > 0) {
     const due = dueStages[0];
-    recTitle = `黃金重溫時機：${due.stage.code}・${due.stage.title}`;
-    recDesc = `距離上次溫習已過 ${due.daysAgo} 天！現在花 3 分鐘重溫閃卡或做題，就能把記憶鎖進長期記憶！`;
+    recBadge = `⏰ 黃金重溫時機（已過 ${due.daysAgo} 天）`;
+    recTitle = `重溫 ${due.stage.code}：${due.stage.title}`;
+    recDesc = '花 2 分鐘翻幾張語音閃卡，即可把重點鎖進長期記憶！';
+    recBtnText = '🃏 立即翻閃卡重溫 →';
     recAction = `openFlashcardsForStage(${due.stage.id})`;
   } else {
     const nextStage = STAGES.find(s => (state.stageStars[s.id] || 0) < 2);
     if (nextStage) {
       const sDone = nextStage.steps.filter((_, i) => state.guidedDone[`${nextStage.id}_${i}`]).length;
       if (sDone < nextStage.steps.length) {
-        recTitle = `繼續探險：${nextStage.code}・${nextStage.title}`;
-        recDesc = `已完成 ${sDone}/${nextStage.steps.length} 步，聽完重點口訣就可以去闖關賺星！`;
+        recTitle = `${nextStage.code}：${nextStage.title}`;
+        recDesc = sDone === 0
+          ? '先睇英雄男聲小劇場再答 1 條簡單題，完全唔使死背！'
+          : `已完成 ${sDone}/${nextStage.steps.length} 步，繼續聽下一個英雄故事就可以闖關啦！`;
+        recBtnText = sDone === 0 ? `🚀 開始 ${nextStage.code} 學習 →` : `🚀 繼續 ${nextStage.code}（第 ${sDone + 1} 步）→`;
         recAction = `openGuide(${nextStage.id}, ${sDone})`;
       } else {
-        recTitle = `準備就緒！挑戰 ${nextStage.code} 闖關測驗`;
-        recDesc = '你已經學完這關要點，試試衝刺 3 顆星拿高分獎勵吧！';
+        recBadge = '準備好儲星星啦 ⭐';
+        recTitle = `挑戰 ${nextStage.code} 闖關測驗！`;
+        recDesc = '你已經睇完呢關要點，試下衝刺 3 粒星拿高分獎勵！';
+        recBtnText = `⚔️ 開始 ${nextStage.code} 測驗 →`;
         recAction = `startStageQuiz(${nextStage.id})`;
       }
     } else {
-      recTitle = '終極挑戰：15 題「中史狀元」Boss 戰！';
-      recDesc = '你已經精通六大關卡，快來證明你的實力奪取狀元稱號！';
+      recBadge = '👑 六關全通！終極挑戰';
+      recTitle = '15 題「中史狀元」Boss 戰';
+      recDesc = '你已經精通六大關卡，快啲衝擊狀元稱號！';
+      recBtnText = '👑 挑戰狀元 Boss 戰 →';
       recAction = 'startBossQuiz()';
     }
   }
 
+  const nextRecId = (STAGES.find(s => (state.stageStars[s.id] || 0) < 2) || STAGES[0]).id;
+  const units = [
+    { title: '第一單元：春秋戰國', sub: '百家爭鳴・風雲人物與成語', bannerCls: 'duo-unit-green', stoneCls: 'duo-stone-green', ids: [1, 2], icons: ['📜', '⚔️'] },
+    { title: '第二單元：大秦帝國與楚漢', sub: '統一六國・中央集權・楚漢相爭', bannerCls: 'duo-unit-blue', stoneCls: 'duo-stone-blue', ids: [3, 4], icons: ['🏯', '🔥'] },
+    { title: '第三單元：兩漢盛世與興衰', sub: '漢武文治武功・東漢戚宦與黃巾', bannerCls: 'duo-unit-gold', stoneCls: 'duo-stone-gold', ids: [5, 6], icons: ['🐎', '👑'] }
+  ];
+  const shortNames = ['百家爭鳴', '風雲人物', '大秦統一', '楚漢相爭', '漢武盛世', '東漢衰亡'];
+
   return `
     <div class="stack-lg animate-pop">
-      <!-- Companion Positive Greeting & Smart Next Action -->
+      <!-- 1. Focused Single Next-Step Hero Card (Zero Clutter) -->
+      <section class="card home-start-card card-pad stack-md">
+        <div style="display:flex; align-items:center; gap:14px;">
+          <button onclick="openToolsModal('companion')" class="subtle-box" style="font-size:34px; width:64px; height:64px; padding:0; overflow:hidden; display:flex; align-items:center; justify-content:center; flex-shrink:0; border-radius:18px;" title="更換打氣小夥伴">
+            ${av.id === 'owl' ? '<img src="/assets/heroes/xiaoshi.webp" alt="小史" class="mascot-thumb" />' : av.icon}
+          </button>
+          <div style="flex:1; min-width:0;">
+            <div class="text-xs font-extrabold text-primary">${recBadge}</div>
+            <h2 class="text-lg font-extrabold" style="margin:2px 0 0;">${recTitle}</h2>
+            <p class="text-sm text-muted" style="margin:3px 0 0;">${recDesc}</p>
+          </div>
+        </div>
+
+        <button onclick="${recAction}" class="btn btn-primary btn-lg btn-block">${recBtnText}</button>
+
+        <div class="row-between">
+          <div class="home-progress-pill">
+            <span>🧭 進度 ${doneSteps}/${totalSteps} 步</span>
+            <span>•</span>
+            <span>🎁 今日任務 ${questsDoneCnt}/3</span>
+            ${wrongCount > 0 ? `<span>•</span><span class="text-error">🏥 錯題 ${wrongCount}</span>` : ''}
+          </div>
+          <button onclick="openOnboarding()" class="btn btn-sm btn-subtle" style="padding:5px 10px;">🧭 點樣玩？</button>
+        </div>
+      </section>
+
+      ${allQuestsDone && !state.daily.chestClaimed ? `
+        <section class="tint-warning card-pad row-between animate-pop" style="border-radius:18px;">
+          <div class="text-sm font-extrabold">🎉 太棒啦！今日 3 個小任務全部完成！</div>
+          <button onclick="claimDailyChest()" class="btn btn-primary btn-sm">🎁 領取寶箱 +50 XP</button>
+        </section>
+      ` : ''}
+
+      <!-- 2. Clean Duolingo 6-Stage Quest Trail (Tap Any Stone to Launch) -->
       <section class="card card-pad stack-md">
-        <div class="row-between">
-          <div style="display:flex; align-items:flex-start; gap:14px; flex:1; min-width:250px;">
-            <button onclick="openToolsModal('companion')" class="subtle-box" style="font-size:36px; width:66px; height:66px; padding:0; overflow:hidden; display:flex; align-items:center; justify-content:center; flex-shrink:0;" title="更換打氣小夥伴">
-              ${av.id === 'owl' ? '<img src="/assets/heroes/xiaoshi.webp" alt="小史" class="mascot-thumb" />' : av.icon}
-            </button>
-            <div class="stack-sm" style="margin-top:0;">
-              <div class="text-xs font-extrabold text-primary">${av.name} 為你打氣・連續溫習第 ${state.streakDays || 1} 日 🔥</div>
-              <h2 class="text-lg font-extrabold" style="margin:0;">${recTitle}</h2>
-              <p class="text-sm text-muted" style="margin:0;">${recDesc}</p>
-            </div>
-          </div>
-          <div class="row-wrap">
-            <button onclick="${recAction}" class="btn btn-primary btn-lg">立即出發 →</button>
-            <button onclick="openHeroGallery()" class="btn btn-sky btn-lg">🦸 英雄圖鑑</button>
-            <button onclick="openToolsModal('timer')" class="btn btn-subtle">⏱️ 15分鐘專注</button>
-          </div>
-        </div>
-        <div class="tint-warning row-between" style="padding:10px 14px; border-radius:12px;">
-          <span class="text-xs font-bold">🌱 正向小語：${dailyQuote}</span>
-          <button onclick="speakDailyQuote()" class="btn-speak">🔊 聽打氣</button>
-        </div>
-      </section>
-
-      <!-- Daily 3 Mini Quests (Positive Motivation Engine) -->
-      <section class="card card-pad stack-sm">
-        <div class="row-between">
-          <div>
-            <h2 class="text-base font-extrabold" style="margin:0;">🎁 今日 3 個輕鬆小任務（完成領堅持寶箱 ＋50 XP）</h2>
-            <div class="text-xs text-muted">唔使一次做晒成課，每日達成呢 3 個小目標就已經超級棒！</div>
-          </div>
-          ${state.daily.chestClaimed ? `
-            <span class="tag tint-success text-success">✓ 今日寶箱已領取！</span>
-          ` : `
-            <button onclick="claimDailyChest()" class="btn btn-sm ${allQuestsDone ? 'btn-primary' : 'btn-subtle'}">
-              ${allQuestsDone ? '🎉 領取今日寶箱 +50 XP' : '🎁 查看開箱條件'}
-            </button>
-          `}
-        </div>
-        <div class="grid-3">
-          <div class="${q1Done ? 'tint-success' : 'subtle-box'}" style="padding:12px 14px; border-radius:13px;">
-            <div class="text-xs font-extrabold ${q1Done ? 'text-success' : 'text-primary'}">${q1Done ? '✅ 已完成' : '1️⃣ 聽讀暖身'}</div>
-            <div class="text-sm font-bold" style="margin-top:3px;">讀完 1 步引導或聽 1 次朗讀</div>
-            <div class="text-xs text-muted">進度：${Math.min(1, state.daily.guidedOrAudio || 0)} / 1</div>
-          </div>
-          <div class="${q2Done ? 'tint-success' : 'subtle-box'}" style="padding:12px 14px; border-radius:13px;">
-            <div class="text-xs font-extrabold ${q2Done ? 'text-success' : 'text-primary'}">${q2Done ? '✅ 已完成' : '2️⃣ 記憶鞏固'}</div>
-            <div class="text-sm font-bold" style="margin-top:3px;">溫習 5 張閃卡或答對 5 題</div>
-            <div class="text-xs text-muted">進度：${Math.min(5, state.daily.cardsOrRight || 0)} / 5</div>
-          </div>
-          <div class="${q3Done ? 'tint-success' : 'subtle-box'}" style="padding:12px 14px; border-radius:13px;">
-            <div class="text-xs font-extrabold ${q3Done ? 'text-success' : 'text-primary'}">${q3Done ? '✅ 已完成' : '3️⃣ 專注或修錯'}</div>
-            <div class="text-sm font-bold" style="margin-top:3px;">計時專注 5 分鐘或修復 1 條錯題</div>
-            <div class="text-xs text-muted">專注 ${state.daily.focusMins || 0} 分鐘・修錯 ${state.daily.healedToday || 0} 條</div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 4 Key Progress Metrics -->
-      <section class="grid-4">
-        <div class="card card-pad">
-          <div class="text-xs text-muted">引導學習進度</div>
-          <div class="text-xl font-extrabold tabular" style="margin-top:4px;">${doneSteps} <span class="text-xs text-muted">/ ${totalSteps} 步</span></div>
-        </div>
-        <div class="card card-pad">
-          <div class="text-xs text-muted">關卡星數</div>
-          <div class="text-xl font-extrabold tabular text-warning" style="margin-top:4px;">★ ${totalStars} <span class="text-xs text-muted">/ ${STAGES.length * 3}</span></div>
-        </div>
-        <div class="card card-pad">
-          <div class="text-xs text-muted">閃卡已記熟</div>
-          <div class="text-xl font-extrabold tabular text-success" style="margin-top:4px;">${masteredFc} <span class="text-xs text-muted">/ ${FLASHCARDS.length}</span></div>
-        </div>
-        <div class="card card-pad" style="cursor:pointer;" onclick="switchTab('mistakes')">
-          <div class="text-xs text-muted">錯題待修 / 已修</div>
-          <div class="text-xl font-extrabold tabular" style="margin-top:4px;"><span class="text-error">${wrongCount}</span> <span class="text-xs text-muted">/ ${healedCount} 已修</span></div>
-        </div>
-      </section>
-
-      <!-- Six Quest Stages: Visual Medallion Trail + Focused Stage Card -->
-      <section class="card card-pad stack-md">
-        <div class="row-between">
-          <div>
-            <h2 class="text-base font-extrabold" style="margin:0;">🗺️ 六大歷史闖關路線（春秋戰國 → 秦朝 → 兩漢）</h2>
-            <div class="text-xs text-muted">點選任一關卡徽章，即時開始引導學習、語音閃卡或闖關測驗！</div>
-          </div>
-          <div class="row-wrap">
-            <button onclick="mapViewMode = mapViewMode === 'trail' ? 'list' : 'trail'; render();" class="btn btn-sm btn-subtle">
-              ${mapViewMode === 'trail' ? '📋 切換列表' : '🗺️ 切換路線圖'}
-            </button>
-            <button onclick="openToolsModal('reminder')" class="btn btn-sm btn-subtle">🔔 每日提醒</button>
-          </div>
+        <div>
+          <h2 class="text-base font-extrabold" style="margin:0;">🗺️ 六大中史闖關地圖</h2>
+          <div class="text-xs text-muted">直接點選任何一粒彩色關卡石階，即可揀「英雄對話」、「閃卡」或「測驗」！</div>
         </div>
 
-        ${(() => {
-          const activeStage = STAGES.find(s => s.id === selectedMapStageId)
-            || STAGES.find(s => (state.stageStars[s.id] || 0) < 2)
-            || STAGES[0];
-          const selStars = state.stageStars[activeStage.id] || 0;
-          const selBest = state.stageBest[activeStage.id];
-          const selStepsDone = activeStage.steps.filter((_, i) => state.guidedDone[`${activeStage.id}_${i}`]).length;
-          const selWrong = getActiveWrongIds().filter(id => {
-            const q = findQuestionById(id);
-            return q && q.stage === activeStage.id;
-          }).length;
-          const nextRecId = (STAGES.find(s => (state.stageStars[s.id] || 0) < 2) || STAGES[0]).id;
-
-          if (mapViewMode === 'trail') {
-            const units = [
-              { title: '第一單元：春秋戰國', sub: '百家爭鳴・風雲人物與成語', bannerCls: 'duo-unit-green', stoneCls: 'duo-stone-green', ids: [1, 2], icons: ['📜', '⚔️'] },
-              { title: '第二單元：大秦帝國與楚漢', sub: '統一六國・中央集權・楚漢相爭', bannerCls: 'duo-unit-blue', stoneCls: 'duo-stone-blue', ids: [3, 4], icons: ['🏯', '🔥'] },
-              { title: '第三單元：兩漢盛世與興衰', sub: '漢武文治武功・東漢戚宦與黃巾', bannerCls: 'duo-unit-gold', stoneCls: 'duo-stone-gold', ids: [5, 6], icons: ['🐎', '👑'] }
-            ];
-            const shortNames = ['百家爭鳴', '風雲人物', '大秦統一', '楚漢相爭', '漢武盛世', '東漢衰亡'];
-
-            return `
-              <div class="stack-md">
-                ${units.map(u => `
-                  <div class="stack-sm">
-                    <div class="duo-unit-banner ${u.bannerCls}">
-                      <div>
-                        <div class="text-xs font-extrabold" style="opacity:0.92;">${u.sub}</div>
-                        <div class="text-base font-extrabold">${u.title}</div>
-                      </div>
-                      <span class="text-xs font-extrabold" style="background:rgba(255,255,255,0.22); padding:4px 10px; border-radius:999px;">
-                        ${u.ids.map(id => STAGES.find(x => x.id === id).pages).join(' / ')}
-                      </span>
-                    </div>
-                    <div class="duo-path-lane">
-                      ${u.ids.map((sid, localIdx) => {
-                        const s = STAGES.find(x => x.id === sid);
-                        const stars = state.stageStars[s.id] || 0;
-                        const isSel = s.id === activeStage.id;
-                        const isCur = s.id === nextRecId;
-                        const isDue = dueStages.some(d => d.stage.id === s.id);
-                        const stoneTone = stars >= 2 ? 'duo-stone-done' : u.stoneCls;
-                        const offsetCls = localIdx % 2 === 0 ? 'offset-left' : 'offset-right';
-                        return `
-                          <div class="duo-step-wrap ${offsetCls}" style="${isCur ? 'margin-top:26px;' : ''}">
-                            ${isCur ? '<div class="duo-start-bubble">開始挑戰！</div>' : ''}
-                            <button onclick="selectMapStage(${s.id})" class="duo-stone-btn ${stoneTone} ${isSel ? 'selected-ring' : ''}" aria-label="${s.code} ${s.title}">
-                              <span>${stars >= 2 ? '★' : u.icons[localIdx]}</span>
-                              ${isDue ? '<span class="quest-due-dot">重溫</span>' : ''}
-                            </button>
-                            <div class="text-center">
-                              <div class="text-xs font-extrabold">${s.code}・${shortNames[s.id - 1]}</div>
-                              <div class="star-text ${stars > 0 ? 'text-warning' : 'text-muted'}" style="font-size:13px;">${[1,2,3].map(n => n <= stars ? '★' : '☆').join('')}</div>
-                            </div>
-                          </div>
-                        `;
-                      }).join('')}
-                    </div>
-                  </div>
-                `).join('')}
+        <div class="stack-md">
+          ${units.map(u => `
+            <div class="stack-sm">
+              <div class="duo-unit-banner ${u.bannerCls}">
+                <div>
+                  <div class="text-xs font-extrabold" style="opacity:0.92;">${u.sub}</div>
+                  <div class="text-base font-extrabold">${u.title}</div>
+                </div>
+                <span class="text-xs font-extrabold" style="background:rgba(255,255,255,0.22); padding:4px 10px; border-radius:999px;">
+                  ${u.ids.map(id => STAGES.find(x => x.id === id).pages).join(' / ')}
+                </span>
               </div>
+              <div class="duo-path-lane">
+                ${u.ids.map((sid, localIdx) => {
+                  const s = STAGES.find(x => x.id === sid);
+                  const stars = state.stageStars[s.id] || 0;
+                  const isCur = s.id === nextRecId;
+                  const isDue = dueStages.some(d => d.stage.id === s.id);
+                  const stoneTone = stars >= 2 ? 'duo-stone-done' : u.stoneCls;
+                  const offsetCls = localIdx % 2 === 0 ? 'offset-left' : 'offset-right';
+                  return `
+                    <div class="duo-step-wrap ${offsetCls}" style="${isCur ? 'margin-top:26px;' : ''}">
+                      ${isCur ? '<div class="duo-start-bubble">開始挑戰！</div>' : ''}
+                      <button onclick="selectMapStage(${s.id})" class="duo-stone-btn ${stoneTone}" aria-label="${s.code} ${s.title}">
+                        <span>${stars >= 2 ? '★' : u.icons[localIdx]}</span>
+                        ${isDue ? '<span class="quest-due-dot">重溫</span>' : ''}
+                      </button>
+                      <div class="text-center">
+                        <div class="text-xs font-extrabold">${s.code}・${shortNames[s.id - 1]}</div>
+                        <div class="star-text ${stars > 0 ? 'text-warning' : 'text-muted'}" style="font-size:13px;">${[1,2,3].map(n => n <= stars ? '★' : '☆').join('')}</div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </section>
 
-              <!-- Focused Stage Launch Card (Duolingo Tactile Action Box) -->
-              <div class="tint-sky card-pad stack-sm" style="border-radius:18px;">
-                <div class="row-between">
-                  <div class="row-wrap">
-                    <span class="tag btn-sky">${activeStage.code}</span>
-                    <span class="text-xs font-bold text-muted">${activeStage.era}・課本 ${activeStage.pages}</span>
-                  </div>
-                  <span class="star-text font-bold ${selStars > 0 ? 'text-warning' : 'text-muted'}">${[1,2,3].map(n => n <= selStars ? '★' : '☆').join('')}</span>
+      <!-- 3. Collapsible Secondary Tools Drawer (Tucked Away By Default!) -->
+      <section class="stack-md">
+        <button onclick="toggleMoreHomeTools()" class="more-drawer-toggle" aria-expanded="${showMoreHomeTools ? 'true' : 'false'}">
+          <span>🧰 ${showMoreHomeTools ? '收起進階工具與溫習計劃' : '展開更多工具（英雄圖鑑・小遊戲・每日任務・7日計劃・徽章）'}</span>
+          <span>${showMoreHomeTools ? '▴' : '▾'}</span>
+        </button>
+
+        ${showMoreHomeTools ? `
+          <div class="stack-lg animate-pop">
+            <!-- Quick Advanced Shortcuts -->
+            <section class="card card-pad stack-sm">
+              <div class="text-sm font-extrabold">✨ 更多好玩與進階功能</div>
+              <div class="grid-2">
+                <button onclick="openHeroGallery()" class="btn btn-sky btn-block">🦸 10 位英雄圖鑑與原聲</button>
+                <button onclick="switchTab('games')" class="btn btn-primary btn-block">🧩 配對與時序小遊戲</button>
+                <button onclick="startBossQuiz()" class="btn btn-warning btn-block">👑 15 題狀元 Boss 戰</button>
+                <button onclick="openToolsModal('reminder')" class="btn btn-subtle btn-block">🔔 設定每日溫習提醒</button>
+              </div>
+              <div class="tint-warning row-between" style="padding:10px 14px; border-radius:12px; margin-top:4px;">
+                <span class="text-xs font-bold">🌱 今日打氣：${dailyQuote}</span>
+                <button onclick="speakDailyQuote()" class="btn-speak">🔊 聽打氣</button>
+              </div>
+            </section>
+
+            <!-- Daily 3 Mini Quests -->
+            <section class="card card-pad stack-sm">
+              <div class="row-between">
+                <div>
+                  <h3 class="text-base font-extrabold" style="margin:0;">🎁 今日 3 個輕鬆小任務（＋50 XP）</h3>
+                  <div class="text-xs text-muted">每日達成 3 個微目標就已經超棒！</div>
                 </div>
-                <h3 class="text-lg font-extrabold" style="margin:0;">${activeStage.title}</h3>
-                <p class="text-sm text-muted" style="margin:0;">${activeStage.summary}</p>
-                <div class="row-wrap text-xs text-muted" style="gap:14px;">
-                  <span>🧭 引導進度：${selStepsDone}/${activeStage.steps.length} 步</span>
-                  <span>⚔️ 最高分：${selBest !== undefined ? selBest + '%' : '未測驗'}</span>
-                  ${selWrong > 0 ? `<span class="text-error font-bold">🏥 待修錯題：${selWrong} 條</span>` : `<span class="text-success font-bold">✓ 無待修錯題</span>`}
-                </div>
-                <div class="row-wrap" style="padding-top:6px;">
-                  <button onclick="${selStepsDone < activeStage.steps.length ? `openGuide(${activeStage.id}, ${selStepsDone})` : `startStageQuiz(${activeStage.id})`}" class="btn btn-primary btn-lg">
-                    ${selStepsDone < activeStage.steps.length ? '🧭 開始引導學習！' : '⚔️ 開始闖關測驗！'}
+                ${state.daily.chestClaimed ? `
+                  <span class="tag tint-success text-success">✓ 今日已領取</span>
+                ` : `
+                  <button onclick="claimDailyChest()" class="btn btn-sm ${allQuestsDone ? 'btn-primary' : 'btn-subtle'}">
+                    ${allQuestsDone ? '🎉 領取寶箱 +50 XP' : '🎁 查看開箱條件'}
                   </button>
-                  ${selStepsDone < activeStage.steps.length ? `<button onclick="startStageQuiz(${activeStage.id})" class="btn btn-sky">⚔️ 直接測驗</button>` : `<button onclick="openGuide(${activeStage.id}, 0)" class="btn btn-sky">🧭 重溫要點</button>`}
-                  <button onclick="openFlashcardsForStage(${activeStage.id})" class="btn btn-subtle">🃏 語音閃卡</button>
+                `}
+              </div>
+              <div class="grid-3">
+                <div class="${q1Done ? 'tint-success' : 'subtle-box'}" style="padding:12px 14px; border-radius:13px;">
+                  <div class="text-xs font-extrabold ${q1Done ? 'text-success' : 'text-primary'}">${q1Done ? '✅ 已完成' : '1️⃣ 聽讀暖身'}</div>
+                  <div class="text-sm font-bold" style="margin-top:3px;">讀 1 步引導或聽 1 次朗讀</div>
+                  <div class="text-xs text-muted">進度：${Math.min(1, state.daily.guidedOrAudio || 0)} / 1</div>
+                </div>
+                <div class="${q2Done ? 'tint-success' : 'subtle-box'}" style="padding:12px 14px; border-radius:13px;">
+                  <div class="text-xs font-extrabold ${q2Done ? 'text-success' : 'text-primary'}">${q2Done ? '✅ 已完成' : '2️⃣ 記憶鞏固'}</div>
+                  <div class="text-sm font-bold" style="margin-top:3px;">溫 5 張閃卡或答對 5 題</div>
+                  <div class="text-xs text-muted">進度：${Math.min(5, state.daily.cardsOrRight || 0)} / 5</div>
+                </div>
+                <div class="${q3Done ? 'tint-success' : 'subtle-box'}" style="padding:12px 14px; border-radius:13px;">
+                  <div class="text-xs font-extrabold ${q3Done ? 'text-success' : 'text-primary'}">${q3Done ? '✅ 已完成' : '3️⃣ 專注或修錯'}</div>
+                  <div class="text-sm font-bold" style="margin-top:3px;">專注 5 分鐘或修 1 條錯題</div>
+                  <div class="text-xs text-muted">專注 ${state.daily.focusMins || 0} 分・修錯 ${state.daily.healedToday || 0} 條</div>
                 </div>
               </div>
-            `;
-          }
+            </section>
 
-          return `
-            <div class="grid-2">
-              ${STAGES.map(s => {
-                const stars = state.stageStars[s.id] || 0;
-                const best = state.stageBest[s.id];
-                const stepsDone = s.steps.filter((_, i) => state.guidedDone[`${s.id}_${i}`]).length;
-                const stageWrong = getActiveWrongIds().filter(id => {
-                  const q = findQuestionById(id);
-                  return q && q.stage === s.id;
-                }).length;
-                const isDue = dueStages.some(d => d.stage.id === s.id);
-                const starStr = [1, 2, 3].map(n => n <= stars ? '★' : '☆').join('');
-                return `
-                  <article class="subtle-box card-pad stack-sm" style="display:flex; flex-direction:column; justify-content:space-between;">
-                    <div class="stack-sm">
-                      <div class="row-between">
-                        <div class="row-wrap">
-                          <span class="tag tint-primary text-primary">${s.code}</span>
-                          <span class="text-xs text-muted">${s.era}・${s.pages}</span>
-                          ${isDue ? '<span class="tag tint-warning text-warning">⏰ 建議重溫</span>' : ''}
-                        </div>
-                        <span class="star-text font-bold ${stars > 0 ? 'text-warning' : 'text-muted'}">${starStr}</span>
-                      </div>
-                      <h3 class="text-base font-extrabold" style="margin:0;">${s.title}</h3>
-                      <p class="text-sm text-muted" style="margin:0;">${s.summary}</p>
-                    </div>
-                    <div class="stack-sm">
-                      <hr class="divider" style="margin:8px 0;" />
-                      <div class="row-between text-xs text-muted">
-                        <span>引導：${stepsDone}/${s.steps.length} 步</span>
-                        <span>最高分：${best !== undefined ? best + '%' : '未測驗'}</span>
-                        ${stageWrong > 0 ? `<span class="text-error font-bold">錯題 ${stageWrong} 條</span>` : `<span class="text-success font-bold">無待修錯題</span>`}
-                      </div>
-                      <div class="grid-btn-3">
-                        <button onclick="openGuide(${s.id}, 0)" class="btn btn-sm btn-subtle">🧭 引導</button>
-                        <button onclick="openFlashcardsForStage(${s.id})" class="btn btn-sm btn-subtle">🃏 閃卡</button>
-                        <button onclick="startStageQuiz(${s.id})" class="btn btn-sm btn-primary">⚔️ 闖關</button>
-                      </div>
-                    </div>
-                  </article>
-                `;
-              }).join('')}
-            </div>
-          `;
-        })()}
-      </section>
+            <!-- 4 Key Progress Metrics -->
+            <section class="grid-4">
+              <div class="card card-pad">
+                <div class="text-xs text-muted">引導學習</div>
+                <div class="text-xl font-extrabold tabular" style="margin-top:4px;">${doneSteps} <span class="text-xs text-muted">/ ${totalSteps} 步</span></div>
+              </div>
+              <div class="card card-pad">
+                <div class="text-xs text-muted">關卡星數</div>
+                <div class="text-xl font-extrabold tabular text-warning" style="margin-top:4px;">★ ${totalStars} <span class="text-xs text-muted">/ ${STAGES.length * 3}</span></div>
+              </div>
+              <div class="card card-pad">
+                <div class="text-xs text-muted">閃卡記熟</div>
+                <div class="text-xl font-extrabold tabular text-success" style="margin-top:4px;">${masteredFc} <span class="text-xs text-muted">/ ${FLASHCARDS.length}</span></div>
+              </div>
+              <div class="card card-pad" style="cursor:pointer;" onclick="switchTab('mistakes')">
+                <div class="text-xs text-muted">錯題待修 / 已修</div>
+                <div class="text-xl font-extrabold tabular" style="margin-top:4px;"><span class="text-error">${wrongCount}</span> <span class="text-xs text-muted">/ ${healedCount}</span></div>
+              </div>
+            </section>
 
-      <!-- Direct Mobile & Desktop Shortcut to Mini-Games & Boss Battle -->
-      <section class="grid-2">
-        <div class="card card-pad row-between">
-          <div style="flex:1; min-width:180px;">
-            <div class="text-xs font-extrabold text-primary">邊玩邊記・+45 XP</div>
-            <h3 class="text-base font-extrabold" style="margin:2px 0 0;">🧩 互動記憶小遊戲</h3>
-            <p class="text-xs text-muted" style="margin:2px 0 0;">成語配對連連看 ＆ 歷史時序排排看</p>
-          </div>
-          <button onclick="switchTab('games')" class="btn btn-primary">去玩 →</button>
-        </div>
-        <div class="card card-pad row-between">
-          <div style="flex:1; min-width:180px;">
-            <div class="text-xs font-extrabold text-warning">全六關總挑戰・奪狀元</div>
-            <h3 class="text-base font-extrabold" style="margin:2px 0 0;">👑 15 題狀元 Boss 戰</h3>
-            <p class="text-xs text-muted" style="margin:2px 0 0;">最高紀錄：${state.bossBest ? state.bossBest + '%' : '尚未挑戰'}</p>
-          </div>
-          <button onclick="startBossQuiz()" class="btn btn-warning">挑戰 →</button>
-        </div>
-      </section>
-
-      <!-- 7-Day Study Plan -->
-      <section class="card card-pad stack-md">
-        <div class="row-between">
-          <div>
-            <h2 class="text-base font-extrabold" style="margin:0;">📅 七日反覆溫習計劃表（每日 15–20 分鐘）</h2>
-            <div class="text-xs text-muted">完成每日目標後打勾打卡，賺取每日堅持 +20 XP！</div>
-          </div>
-          <span class="text-xs font-bold text-primary tabular">已完成 ${Object.values(state.checkedDays).filter(Boolean).length} / 7 日</span>
-        </div>
-        <div class="stack-sm">
-          ${STUDY_PLAN_7DAYS.map(d => {
-            const checked = !!state.checkedDays[d.day];
-            return `
-              <div class="${checked ? 'tint-success' : 'subtle-box'}" style="padding:13px 15px; border-radius:14px; display:flex; align-items:flex-start; gap:12px;">
-                <button onclick="toggleStudyDay(${d.day})" class="check-box ${checked ? 'checked' : ''}" aria-label="標記第${d.day}日完成">${checked ? '✓' : ''}</button>
-                <div style="flex:1; min-width:0;">
-                  <div class="text-sm font-bold" style="${checked ? 'text-decoration:line-through; opacity:0.75;' : ''}">${d.title}</div>
-                  <div class="text-xs text-muted">${d.goal}</div>
+            <!-- 7-Day Study Plan -->
+            <section class="card card-pad stack-md">
+              <div class="row-between">
+                <div>
+                  <h3 class="text-base font-extrabold" style="margin:0;">📅 七日反覆溫習計劃表（每日 15 分鐘）</h3>
+                  <div class="text-xs text-muted">完成每日目標打勾打卡，賺取 +20 XP！</div>
                 </div>
-                <button onclick="${d.day === 7 ? 'startBossQuiz()' : `openGuide(${d.stages[0]}, 0)`}" class="btn btn-sm btn-subtle">前往</button>
+                <span class="text-xs font-bold text-primary tabular">已完成 ${Object.values(state.checkedDays).filter(Boolean).length} / 7 日</span>
               </div>
-            `;
-          }).join('')}
-        </div>
-      </section>
+              <div class="stack-sm">
+                ${STUDY_PLAN_7DAYS.map(d => {
+                  const checked = !!state.checkedDays[d.day];
+                  return `
+                    <div class="${checked ? 'tint-success' : 'subtle-box'}" style="padding:13px 15px; border-radius:14px; display:flex; align-items:flex-start; gap:12px;">
+                      <button onclick="toggleStudyDay(${d.day})" class="check-box ${checked ? 'checked' : ''}" aria-label="標記第${d.day}日完成">${checked ? '✓' : ''}</button>
+                      <div style="flex:1; min-width:0;">
+                        <div class="text-sm font-bold" style="${checked ? 'text-decoration:line-through; opacity:0.75;' : ''}">${d.title}</div>
+                        <div class="text-xs text-muted">${d.goal}</div>
+                      </div>
+                      <button onclick="${d.day === 7 ? 'startBossQuiz()' : `openGuide(${d.stages[0]}, 0)`}" class="btn btn-sm btn-subtle">前往</button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </section>
 
-      <!-- Achievements -->
-      <section class="card card-pad stack-md">
-        <div class="row-between">
-          <h2 class="text-base font-extrabold" style="margin:0;">🏅 學習成就徽章（${Object.keys(state.badges).length} / ${BADGES.length}）</h2>
-          <button onclick="confirmResetProgress()" class="btn btn-sm btn-subtle text-muted">重設本機進度</button>
-        </div>
-        <div class="grid-4">
-          ${BADGES.map(b => {
-            const got = !!state.badges[b.id];
-            return `
-              <div class="${got ? 'tint-primary' : 'subtle-box'}" style="padding:14px; border-radius:14px; ${got ? '' : 'opacity:0.62;'}">
-                <div class="text-xl">${b.icon}</div>
-                <div class="text-sm font-extrabold" style="margin-top:4px;">${b.name}</div>
-                <div class="text-xs text-muted" style="margin-top:2px;">${b.desc}</div>
+            <!-- Achievements -->
+            <section class="card card-pad stack-md">
+              <div class="row-between">
+                <h3 class="text-base font-extrabold" style="margin:0;">🏅 學習成就徽章（${Object.keys(state.badges).length} / ${BADGES.length}）</h3>
+                <button onclick="confirmResetProgress()" class="btn btn-sm btn-subtle text-muted">重設本機進度</button>
               </div>
-            `;
-          }).join('')}
-        </div>
+              <div class="grid-4">
+                ${BADGES.map(b => {
+                  const got = !!state.badges[b.id];
+                  return `
+                    <div class="${got ? 'tint-primary' : 'subtle-box'}" style="padding:14px; border-radius:14px; ${got ? '' : 'opacity:0.62;'}">
+                      <div class="text-xl">${b.icon}</div>
+                      <div class="text-sm font-extrabold" style="margin-top:4px;">${b.name}</div>
+                      <div class="text-xs text-muted" style="margin-top:2px;">${b.desc}</div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </section>
+          </div>
+        ` : ''}
       </section>
     </div>
   `;
@@ -2274,6 +2361,13 @@ function renderGuideView() {
 
   return `
     <div class="stack-md animate-pop">
+      ${!state.tipsSeen?.guide ? `
+        <div class="coach-tip-bar animate-pop">
+          <div class="text-xs font-bold">💡 <strong>小史帶路：</strong>先按「<strong>🎬 多聲線播整場劇</strong>」聽英雄傾計，拉落去答完最底條小問題就完成呢一步啦！</div>
+          <button onclick="dismissCoachTip('guide')" class="btn btn-sm btn-primary" style="flex-shrink:0;">知道啦 ✓</button>
+        </div>
+      ` : ''}
+
       <div class="step-strip">
         ${STAGES.map(s => {
           const active = s.id === guideStageId;
@@ -2289,11 +2383,9 @@ function renderGuideView() {
             <h2 class="text-lg font-extrabold" style="margin:2px 0 0;">${stage.title}</h2>
           </div>
           <div class="row-wrap">
-            <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'all')" class="btn-speak">🔊 朗讀整頁重點</button>
-            <button onclick="stopSpeech(true)" class="btn btn-sm btn-subtle" title="停止朗讀">⏹️ 停讀</button>
-            <button onclick="openToolsModal('speech')" class="btn btn-sm btn-subtle" title="切換廣東話／普通話及語速">⚙️ 語音</button>
+            <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'all')" class="btn-speak">🔊 朗讀重點</button>
             <button onclick="toggleMaskKeywords()" class="btn btn-sm ${maskKeywords ? 'btn-primary' : 'btn-subtle'}">
-              ${maskKeywords ? '👁️ 遮蔽自測中' : '🙈 遮蔽關鍵詞'}
+              ${maskKeywords ? '👁️ 自測中' : '🙈 遮字自測'}
             </button>
           </div>
         </div>
@@ -2554,6 +2646,12 @@ function renderFlashcardView() {
 
   return `
     <div class="stack-md animate-pop">
+      ${!state.tipsSeen?.flashcards ? `
+        <div class="coach-tip-bar animate-pop">
+          <div class="text-xs font-bold">💡 <strong>閃卡秘笈：</strong>點一下張卡就會翻去背面睇答案！記熟咗就按綠色「✅ 記熟咗」賺 XP！</div>
+          <button onclick="dismissCoachTip('flashcards')" class="btn btn-sm btn-primary" style="flex-shrink:0;">明白 ✓</button>
+        </div>
+      ` : ''}
       <section class="card card-pad stack-sm">
         <div class="row-between">
           <div>
@@ -3278,4 +3376,7 @@ initTheme();
 rebuildFlashcardQueue();
 updateHud();
 render();
+if (!state.onboarded) {
+  openOnboarding();
+}
 initCloud();
