@@ -97,6 +97,8 @@ let guideStageId = 1;
 let guideStepIdx = 0;
 let maskKeywords = false;
 let guideCheckAnswered = {};
+let dialogueVisibleCount = {}; // { "1_0": 2 }
+let dialogueDramaState = { stepKey: null, lineIdx: -1, playing: false };
 
 let fcStageFilter = 'all';
 let fcOnlyUnmastered = false;
@@ -321,30 +323,41 @@ function pickBestVoice(targetLang) {
 }
 
 function stopSpeech() {
+  const wasDrama = dialogueDramaState.playing;
+  dialogueDramaState = { stepKey: null, lineIdx: -1, playing: false };
   try {
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   } catch (e) {}
   isSpeaking = false;
+  if (wasDrama && currentTab === 'guide') render();
 }
 
-function speakText(rawText) {
+function speakText(rawText, pitch = 1.0, onDone = null) {
   if (!('speechSynthesis' in window)) {
     showToast('你的瀏覽器暫不支援語音朗讀，建議使用 Safari / Chrome', 'error');
+    if (onDone) onDone(false);
     return;
   }
   const text = cleanForSpeech(rawText);
-  if (!text) return;
-  stopSpeech();
+  if (!text) { if (onDone) onDone(true); return; }
+  try { window.speechSynthesis.cancel(); } catch (e) {}
 
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = speechPrefs.lang;
   utter.rate = speechPrefs.rate;
+  utter.pitch = pitch;
   const voice = pickBestVoice(speechPrefs.lang);
   if (voice) utter.voice = voice;
 
   isSpeaking = true;
-  utter.onend = () => { isSpeaking = false; };
-  utter.onerror = () => { isSpeaking = false; };
+  utter.onend = () => {
+    isSpeaking = false;
+    if (onDone) onDone(true);
+  };
+  utter.onerror = () => {
+    isSpeaking = false;
+    if (onDone) onDone(false);
+  };
 
   try {
     window.speechSynthesis.speak(utter);
@@ -352,7 +365,106 @@ function speakText(rawText) {
     saveState();
   } catch (e) {
     isSpeaking = false;
+    if (onDone) onDone(false);
   }
+}
+
+function getDialogue(stepKey) {
+  return (typeof STEP_DIALOGUES !== 'undefined' && STEP_DIALOGUES[stepKey]) ? STEP_DIALOGUES[stepKey] : null;
+}
+
+function getDialogueCount(stepKey) {
+  const dlg = getDialogue(stepKey);
+  if (!dlg) return 0;
+  if (dialogueVisibleCount[stepKey] === undefined) {
+    dialogueVisibleCount[stepKey] = Math.min(2, dlg.lines.length);
+  }
+  return dialogueVisibleCount[stepKey];
+}
+
+function nextDialogueLine(stepKey) {
+  const dlg = getDialogue(stepKey);
+  if (!dlg) return;
+  const cur = getDialogueCount(stepKey);
+  const next = Math.min(dlg.lines.length, cur + 1);
+  dialogueVisibleCount[stepKey] = next;
+  playTone('good');
+  if (next === dlg.lines.length) {
+    if (!state.dialogueDone) state.dialogueDone = {};
+    if (!state.dialogueDone[stepKey]) {
+      state.dialogueDone[stepKey] = true;
+      state.daily.guidedOrAudio = (state.daily.guidedOrAudio || 0) + 1;
+      addXp(10, '睇完一場穿越小劇場！更易明啦！');
+    }
+  }
+  render();
+}
+
+function expandAllDialogue(stepKey) {
+  const dlg = getDialogue(stepKey);
+  if (!dlg) return;
+  dialogueVisibleCount[stepKey] = dlg.lines.length;
+  if (!state.dialogueDone) state.dialogueDone = {};
+  if (!state.dialogueDone[stepKey]) {
+    state.dialogueDone[stepKey] = true;
+    state.daily.guidedOrAudio = (state.daily.guidedOrAudio || 0) + 1;
+    addXp(10, '完成閱讀穿越小劇場！');
+  }
+  render();
+}
+
+function speakDialogueLine(stepKey, lineIdx) {
+  const dlg = getDialogue(stepKey);
+  const ln = dlg && dlg.lines[lineIdx];
+  if (!ln) return;
+  stopSpeech();
+  dialogueDramaState = { stepKey, lineIdx, playing: false };
+  render();
+  speakText(`${ln.speaker}講：${ln.text}`, ln.pitch || 1.0, () => {
+    if (dialogueDramaState.stepKey === stepKey && dialogueDramaState.lineIdx === lineIdx && !dialogueDramaState.playing) {
+      dialogueDramaState = { stepKey: null, lineIdx: -1, playing: false };
+      if (currentTab === 'guide') render();
+    }
+  });
+}
+
+function playDialogueDrama(stepKey) {
+  const dlg = getDialogue(stepKey);
+  if (!dlg || !dlg.lines.length) return;
+  if (!('speechSynthesis' in window)) {
+    showToast('你的瀏覽器暫不支援語音播放，可點「下一句」閱讀對話！', 'error');
+    return;
+  }
+  stopSpeech();
+  dialogueDramaState = { stepKey, lineIdx: 0, playing: true };
+  showToast('🎬 正在播放歷史人物廣播劇（按「⏹️ 停播」可隨時暫停）', 'primary');
+
+  const playNext = (idx) => {
+    if (!dialogueDramaState.playing || dialogueDramaState.stepKey !== stepKey) return;
+    if (idx >= dlg.lines.length) {
+      dialogueDramaState = { stepKey: null, lineIdx: -1, playing: false };
+      if (!state.dialogueDone) state.dialogueDone = {};
+      if (!state.dialogueDone[stepKey]) {
+        state.dialogueDone[stepKey] = true;
+        addXp(10, '聽完整場穿越小劇場！記憶加倍！');
+      }
+      if (currentTab === 'guide') render();
+      return;
+    }
+    dialogueVisibleCount[stepKey] = Math.max(getDialogueCount(stepKey), idx + 1);
+    dialogueDramaState = { stepKey, lineIdx: idx, playing: true };
+    if (currentTab === 'guide') render();
+    const ln = dlg.lines[idx];
+    speakText(`${ln.speaker}：${ln.text}`, ln.pitch || 1.0, (ok) => {
+      if (ok && dialogueDramaState.playing && dialogueDramaState.stepKey === stepKey) {
+        setTimeout(() => playNext(idx + 1), 220);
+      } else {
+        dialogueDramaState = { stepKey: null, lineIdx: -1, playing: false };
+        if (currentTab === 'guide') render();
+      }
+    });
+  };
+  playNext(0);
 }
 
 function speakGuidePoint(stageId, stepIdx, pointIdx) {
@@ -1790,6 +1902,73 @@ function renderGuideView() {
           <h3 class="text-lg font-extrabold" style="margin:0;">${step.title}</h3>
           ${isStepDone ? '<span class="tag tint-success text-success">✓ 已完成本步</span>' : ''}
         </div>
+
+        ${(() => {
+          const dlg = getDialogue(stepKey);
+          if (!dlg) return '';
+          const visibleCnt = getDialogueCount(stepKey);
+          const totalLines = dlg.lines.length;
+          const allShown = visibleCnt >= totalLines;
+          const userAvatar = getAvatar().icon;
+          const isThisPlaying = dialogueDramaState.playing && dialogueDramaState.stepKey === stepKey;
+          return `
+            <div class="dialogue-theater stack-md">
+              <div class="row-between">
+                <div>
+                  <div class="row-wrap">
+                    <span class="tag btn-sky">🎭 歷史人物對話小劇場</span>
+                    <span class="text-xs font-bold text-muted">📍 ${escapeHtml(dlg.scene)}</span>
+                  </div>
+                  <div class="text-base font-extrabold" style="margin-top:4px;">${escapeHtml(dlg.title)}</div>
+                </div>
+                <div class="row-wrap">
+                  ${isThisPlaying
+                    ? `<button onclick="stopSpeech()" class="btn btn-sm btn-error">⏹️ 停止播劇</button>`
+                    : `<button onclick="playDialogueDrama('${stepKey}')" class="btn btn-sm btn-sky">🎬 語音播整場劇</button>`
+                  }
+                  ${!allShown ? `<button onclick="expandAllDialogue('${stepKey}')" class="btn btn-sm btn-subtle">展開全部 (${totalLines}句)</button>` : ''}
+                </div>
+              </div>
+
+              <div class="chat-stream">
+                ${dlg.lines.slice(0, visibleCnt).map((ln, li) => {
+                  const speakingNow = dialogueDramaState.stepKey === stepKey && dialogueDramaState.lineIdx === li;
+                  const avIcon = ln.speaker === '小史' ? userAvatar : ln.avatar;
+                  return `
+                    <div class="chat-row ${ln.side} animate-pop">
+                      <div class="chat-avatar-col">
+                        <div class="chat-avatar">${avIcon}</div>
+                      </div>
+                      <div class="chat-bubble-wrap">
+                        <div class="chat-speaker-meta">
+                          <strong class="${ln.side === 'right' ? 'text-primary' : 'text-sky'}">${escapeHtml(ln.speaker)}</strong>
+                          <span class="text-muted">${escapeHtml(ln.role)}</span>
+                        </div>
+                        <div class="chat-bubble ${speakingNow ? 'speaking-now' : ''}">
+                          <div style="flex:1; min-width:0;">${formatClozeText(ln.text)}</div>
+                          <button onclick="speakDialogueLine('${stepKey}', ${li})" class="btn-speak" title="朗讀這一句">🔊</button>
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              ${!allShown ? `
+                <div class="row-between" style="padding-top:2px;">
+                  <span class="text-xs text-muted">已閱讀 ${visibleCnt} / ${totalLines} 句（看完即獲 +10 XP！）</span>
+                  <button onclick="nextDialogueLine('${stepKey}')" class="btn btn-primary">
+                    👆 下一句對話 (${visibleCnt}/${totalLines}) →
+                  </button>
+                </div>
+              ` : `
+                <div class="row-between text-xs text-success font-extrabold">
+                  <span>✨ 你已經睇完這場小劇場！下面有重點筆記與口訣幫你再加深記憶 👇</span>
+                </div>
+              `}
+            </div>
+          `;
+        })()}
 
         <div class="tint-warning row-between" style="padding:14px 16px; border-radius:14px;">
           <div style="flex:1; min-width:200px;">

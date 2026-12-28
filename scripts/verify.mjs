@@ -6,16 +6,18 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const root = process.cwd();
 
-// 1. Validate JS syntax for data.js and app.js
+// 1. Validate JS syntax for data.js, dialogues.js, and app.js
 const dataJs = fs.readFileSync(path.join(root, 'data.js'), 'utf8');
+const dialoguesJs = fs.readFileSync(path.join(root, 'dialogues.js'), 'utf8');
 const appJs = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 new Function(dataJs);
+new Function(dialoguesJs);
 new Function(appJs);
-console.log('✓ Frontend JS syntax (data.js & app.js) OK');
+console.log('✓ Frontend JS syntax (data.js, dialogues.js & app.js) OK');
 
-// 2. Validate curriculum integrity
+// 2. Validate curriculum & dialogue integrity
 const data = new Function(
-  dataJs + '\nreturn { STAGES, FLASHCARDS, QUIZ_BANK, MATCH_ROUNDS, TIMELINE_ROUNDS, BADGES, STUDY_PLAN_7DAYS };'
+  dataJs + '\n' + dialoguesJs + '\nreturn { STAGES, FLASHCARDS, QUIZ_BANK, MATCH_ROUNDS, TIMELINE_ROUNDS, BADGES, STUDY_PLAN_7DAYS, STEP_DIALOGUES };'
 )();
 assert.strictEqual(data.STAGES.length, 6, 'Expected 6 stages');
 assert.strictEqual(data.FLASHCARDS.length, 42, 'Expected 42 flashcards');
@@ -24,7 +26,21 @@ assert.strictEqual(data.STUDY_PLAN_7DAYS.length, 7, 'Expected 7-day study plan')
 for (const q of data.QUIZ_BANK) {
   assert(q.answer >= 0 && q.answer < q.options.length, `Invalid answer index in ${q.id}`);
 }
-console.log('✓ Curriculum integrity (6 stages, 42 flashcards, 66 questions) OK');
+let totalDialogueLines = 0;
+for (const s of data.STAGES) {
+  s.steps.forEach((st, idx) => {
+    const key = `${s.id}_${idx}`;
+    const dlg = data.STEP_DIALOGUES[key];
+    assert(dlg && Array.isArray(dlg.lines) && dlg.lines.length >= 4, `Missing dialogue for ${key}`);
+    for (const ln of dlg.lines) {
+      const opens = (ln.text.match(/\{\{/g) || []).length;
+      const closes = (ln.text.match(/\}\}/g) || []).length;
+      assert.strictEqual(opens, closes, `Unbalanced cloze braces in dialogue ${key}: ${ln.text}`);
+      totalDialogueLines++;
+    }
+  });
+}
+console.log(`✓ Curriculum & 15 character dialogues (${totalDialogueLines} lines) OK`);
 
 // 3. Validate Vercel Serverless APIs
 const healthHandler = require(path.join(root, 'api/health.js'));

@@ -718,6 +718,8 @@ html.dark .text-sky { color: var(--sky); }
   padding: 1px 7px;
   border-radius: 7px;
   background: color-mix(in srgb, var(--sky) 14%, transparent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
   transition: all 0.18s ease;
 }
 html.dark .cloze-term { color: var(--sky); }
@@ -962,3 +964,117 @@ table.study-table tr:last-child td { border-bottom: none; }
 .star-text { font-size: 16px; letter-spacing: 2px; }
 .hide-xs { display: none; }
 @media (min-width: 480px) { .hide-xs { display: inline; } }
+
+/* Character Dialogue Theater (Duolingo Comic Speech Bubbles) */
+.dialogue-theater {
+  background: color-mix(in srgb, var(--sky) 7%, var(--surface));
+  border: 2px solid color-mix(in srgb, var(--sky) 35%, var(--border));
+  border-bottom: 4px solid color-mix(in srgb, var(--sky) 45%, var(--border-lip));
+  border-radius: var(--radius-xl);
+  padding: 18px;
+}
+@media (min-width: 640px) {
+  .dialogue-theater { padding: 22px; }
+}
+
+.chat-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.chat-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.chat-row.right {
+  flex-direction: row-reverse;
+}
+
+.chat-avatar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  width: 56px;
+}
+
+.chat-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-bottom: 4px solid var(--border-lip);
+}
+.chat-row.right .chat-avatar {
+  border-color: var(--primary);
+  border-bottom-color: var(--primary-lip);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+}
+.chat-row.left .chat-avatar {
+  border-color: var(--sky);
+  border-bottom-color: var(--sky-lip);
+  background: color-mix(in srgb, var(--sky) 12%, var(--surface));
+}
+
+.chat-bubble-wrap {
+  flex: 1;
+  min-width: 0;
+  max-width: 84%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.chat-row.right .chat-bubble-wrap {
+  align-items: flex-end;
+}
+
+.chat-speaker-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 0 4px;
+}
+.chat-row.right .chat-speaker-meta {
+  flex-direction: row-reverse;
+}
+
+.chat-bubble {
+  position: relative;
+  padding: 13px 16px;
+  border-radius: 18px;
+  font-size: var(--fs-base);
+  line-height: 1.68;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-bottom: 4px solid var(--border-lip);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.chat-row.left .chat-bubble {
+  border-bottom-left-radius: 5px;
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--sky) 38%, var(--border));
+}
+.chat-row.right .chat-bubble {
+  border-bottom-right-radius: 5px;
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+}
+.chat-bubble.speaking-now {
+  border-color: var(--gold) !important;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold) 28%, transparent);
+}
+

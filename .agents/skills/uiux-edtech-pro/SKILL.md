@@ -16,8 +16,9 @@ Whenever the user shares any new UI/UX preference, immediately apply it AND call
 - Vibrant high-contrast palette: Feather Green (`#58cc02` / `#46a302`), Sky Blue (`#1cb0f6` / `#1899d6`), Sun Gold (`#ff9600` / `#ffc800`), Friendly Coral (`#ff4b4b`), clean `#f7f9fc` light canvas & `#131f24` dark canvas.
 - Glossy progress bars; 3-tier dynamic font scaling (`標準 / 大字 / 特大`, defaulting to `large`).
 
-## 4. Visual Gamification & Learning Flow
-- Duolingo-style colorful Era Unit banners + zigzag 3D circular stepping-stone quest trail with bouncing "開始！" callout bubble + Focused Stage Action Card.
+## 4. Visual Gamification, Character-Dialogue Storytelling & Learning Flow
+- **Character-Dialogue Explanation Theater (`🎭 人物對話小劇場`)**: Open lessons with friendly left/right character speech-bubble dialogues (progressive tap-to-reveal + continuous voice drama playback with character pitch variation) so children grasp concepts effortlessly before reading bullet summaries.
+- Duolingo-style colorful Era Unit banners + zigzag 3D circular stepping-stone quest trail with bouncing "開始挑戰！" callout bubble + Focused Stage Action Card.
 - Positive education growth-mindset feedback, Daily Streak, 3 Daily Quests + Chest, Companion Avatars.
 
 ## 5. Multisensory & Habit-Forming Ergonomics
@@ -28,6 +29,7 @@ Whenever the user shares any new UI/UX preference, immediately apply it AND call
 
 ## 7. User Preferences & Learned Rules
 - **Visual Style (User Favorite)**: **Duolingo 活潑遊戲風** — vibrant Feather Green (`#58cc02`) + Sky Blue (`#1cb0f6`) + Sun Gold (`#ffc800`), tactile 3D chunky pressable buttons, glossy progress bars, colorful unit banners, zigzag stepping-stone quest trail.
+- **Pedagogical Format (User Request)**: **人物對話講解（Character Dialogue Storytelling）** — explain key concepts through friendly left/right character speech-bubble dialogues (progressive tap-to-reveal + continuous voice drama playback) before bullet notes so children understand effortlessly.
 - **Language & Tone**: Traditional Chinese (Hong Kong phrasing, warm positive-education tone).
 - **Typography**: Larger default text (`large`) with easy user-selectable font sizes (`標準 / 大字 / 特大`).
 - **Multisensory Memory**: Text-to-speech read-aloud (Cantonese default + Mandarin option).
