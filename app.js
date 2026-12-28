@@ -302,8 +302,11 @@ function launchConfetti() {
 function cleanForSpeech(raw) {
   return String(raw || '')
     .replace(/\{\{([^}]+)\}\}/g, '$1')
-    .replace(/[【】「」『』《》①②③④⑤⑥💡⚠️⚡✅❌🔥🌟🏆👑🧭🃏⚔️🧩🏥]/g, '，')
+    .replace(/[【】「」『』《》①②③④⑤⑥]/g, '，')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '')
     .replace(/→/g, '，接著')
+    .replace(/，+/g, '，')
+    .replace(/^[，、。\s]+/, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -322,51 +325,216 @@ function pickBestVoice(targetLang) {
          voices.find(v => /^zh/i.test(v.lang)) || null;
 }
 
-function stopSpeech() {
-  const wasDrama = dialogueDramaState.playing;
+const ttsAudio = typeof Audio !== 'undefined' ? new Audio() : null;
+if (ttsAudio) {
+  ttsAudio.preload = 'none';
+  try { ttsAudio.playsInline = true; } catch (e) {}
+}
+let speechRunToken = 0;
+let ttsLoadTimer = null;
+
+function clearTtsLoadTimer() {
+  if (ttsLoadTimer) {
+    clearTimeout(ttsLoadTimer);
+    ttsLoadTimer = null;
+  }
+}
+
+function updateSpeechStrip(visible, snippet = '') {
+  const strip = document.getElementById('speech-strip');
+  const txt = document.getElementById('speech-strip-text');
+  if (!strip) return;
+  strip.style.display = visible ? 'block' : 'none';
+  if (txt && snippet) {
+    const langTag = speechPrefs.lang === 'zh-HK' ? '廣東話' : '普通話';
+    txt.textContent = `（${langTag}）${snippet}`;
+  }
+}
+
+function splitSpeechChunks(text, maxLen = 135) {
+  const cleaned = cleanForSpeech(text);
+  if (!cleaned) return [];
+  const rawParts = cleaned.split(/(?<=[。！？；\n])/).map(s => s.trim()).filter(Boolean);
+  const chunks = [];
+  let buf = '';
+  for (const part of rawParts) {
+    if ((buf + part).length <= maxLen) {
+      buf += part;
+    } else {
+      if (buf) chunks.push(buf);
+      if (part.length <= maxLen) {
+        buf = part;
+      } else {
+        for (let i = 0; i < part.length; i += maxLen) {
+          chunks.push(part.slice(i, i + maxLen));
+        }
+        buf = '';
+      }
+    }
+  }
+  if (buf) chunks.push(buf);
+  return chunks;
+}
+
+function stopSpeech(showNotice = false) {
+  speechRunToken++;
+  clearTtsLoadTimer();
+  const wasDrama = dialogueDramaState.playing || dialogueDramaState.lineIdx >= 0;
   dialogueDramaState = { stepKey: null, lineIdx: -1, playing: false };
+  if (ttsAudio) {
+    try {
+      ttsAudio.onplaying = null;
+      ttsAudio.onended = null;
+      ttsAudio.onerror = null;
+      ttsAudio.pause();
+      ttsAudio.removeAttribute('src');
+    } catch (e) {}
+  }
   try {
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   } catch (e) {}
+  window.__activeUtterance = null;
   isSpeaking = false;
+  updateSpeechStrip(false);
   if (wasDrama && currentTab === 'guide') render();
+  if (showNotice) showToast('⏹️ 已停止語音朗讀', 'primary');
+}
+
+function speakChunkWebSpeech(chunk, pitch, token, done) {
+  if (!('speechSynthesis' in window)) { done(false); return; }
+  const runSpeak = () => {
+    if (token !== speechRunToken) { done(false); return; }
+    try { window.speechSynthesis.resume(); } catch (e) {}
+    const utter = new SpeechSynthesisUtterance(chunk);
+    const voice = pickBestVoice(speechPrefs.lang);
+    if (voice) {
+      utter.voice = voice;
+      utter.lang = voice.lang;
+    } else {
+      utter.lang = speechPrefs.lang;
+    }
+    utter.rate = speechPrefs.rate;
+    utter.pitch = pitch;
+    window.__activeUtterance = utter;
+
+    let finished = false;
+    const finish = (ok) => {
+      if (finished) return;
+      finished = true;
+      window.__activeUtterance = null;
+      done(ok);
+    };
+    utter.onend = () => finish(true);
+    utter.onerror = () => finish(false);
+    try {
+      window.speechSynthesis.speak(utter);
+    } catch (e) {
+      finish(false);
+    }
+  };
+
+  if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+    setTimeout(runSpeak, 90);
+  } else {
+    runSpeak();
+  }
+}
+
+function speakChunkHybrid(chunk, pitch, token, done) {
+  if (token !== speechRunToken) { done(false); return; }
+  updateSpeechStrip(true, chunk);
+
+  if (!ttsAudio) {
+    speakChunkWebSpeech(chunk, pitch, token, done);
+    return;
+  }
+
+  const url = `/api/tts?lang=${encodeURIComponent(speechPrefs.lang)}&text=${encodeURIComponent(chunk)}`;
+  let settled = false;
+  const fallback = () => {
+    if (settled) return;
+    settled = true;
+    clearTtsLoadTimer();
+    ttsAudio.onplaying = null;
+    ttsAudio.onended = null;
+    ttsAudio.onerror = null;
+    try { ttsAudio.pause(); } catch (e) {}
+    if (token !== speechRunToken) { done(false); return; }
+    speakChunkWebSpeech(chunk, pitch, token, done);
+  };
+
+  clearTtsLoadTimer();
+  ttsLoadTimer = setTimeout(() => {
+    if (!settled && ttsAudio.paused) fallback();
+  }, 8000);
+
+  ttsAudio.onplaying = () => {
+    clearTtsLoadTimer();
+  };
+  ttsAudio.onended = () => {
+    if (settled) return;
+    settled = true;
+    clearTtsLoadTimer();
+    done(true);
+  };
+  ttsAudio.onerror = fallback;
+  ttsAudio.src = url;
+  try {
+    ttsAudio.playbackRate = Math.min(1.4, Math.max(0.75, speechPrefs.rate));
+  } catch (e) {}
+
+  const playPromise = ttsAudio.play();
+  if (playPromise && typeof playPromise.catch === 'function') {
+    playPromise.catch(() => fallback());
+  }
 }
 
 function speakText(rawText, pitch = 1.0, onDone = null) {
-  if (!('speechSynthesis' in window)) {
-    showToast('你的瀏覽器暫不支援語音朗讀，建議使用 Safari / Chrome', 'error');
-    if (onDone) onDone(false);
-    return;
-  }
-  const text = cleanForSpeech(rawText);
-  if (!text) { if (onDone) onDone(true); return; }
-  try { window.speechSynthesis.cancel(); } catch (e) {}
+  const chunks = splitSpeechChunks(rawText, 135);
+  if (!chunks.length) { if (onDone) onDone(true); return; }
 
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = speechPrefs.lang;
-  utter.rate = speechPrefs.rate;
-  utter.pitch = pitch;
-  const voice = pickBestVoice(speechPrefs.lang);
-  if (voice) utter.voice = voice;
+  // Cancel any previous playback without resetting dialogueDramaState if called from drama
+  speechRunToken++;
+  const token = speechRunToken;
+  if (ttsAudio) {
+    try { ttsAudio.pause(); } catch (e) {}
+  }
+  try {
+    if ('speechSynthesis' in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+      window.speechSynthesis.cancel();
+    }
+  } catch (e) {}
 
   isSpeaking = true;
-  utter.onend = () => {
-    isSpeaking = false;
-    if (onDone) onDone(true);
-  };
-  utter.onerror = () => {
-    isSpeaking = false;
-    if (onDone) onDone(false);
-  };
+  state.daily.guidedOrAudio = (state.daily.guidedOrAudio || 0) + 1;
+  saveState();
 
-  try {
-    window.speechSynthesis.speak(utter);
-    state.daily.guidedOrAudio = (state.daily.guidedOrAudio || 0) + 1;
-    saveState();
-  } catch (e) {
-    isSpeaking = false;
-    if (onDone) onDone(false);
-  }
+  const playIdx = (i) => {
+    if (token !== speechRunToken) {
+      isSpeaking = false;
+      if (onDone) onDone(false);
+      return;
+    }
+    if (i >= chunks.length) {
+      isSpeaking = false;
+      updateSpeechStrip(false);
+      if (onDone) onDone(true);
+      return;
+    }
+    speakChunkHybrid(chunks[i], pitch, token, (ok) => {
+      if (token !== speechRunToken) return;
+      if (ok) {
+        playIdx(i + 1);
+      } else {
+        isSpeaking = false;
+        updateSpeechStrip(false);
+        showToast('🔇 裝置暫未能播放聲音，請檢查手機靜音鍵或改用 Safari / Chrome 瀏覽器', 'error');
+        if (onDone) onDone(false);
+      }
+    });
+  };
+  playIdx(0);
 }
 
 function getDialogue(stepKey) {
@@ -417,7 +585,7 @@ function speakDialogueLine(stepKey, lineIdx) {
   const dlg = getDialogue(stepKey);
   const ln = dlg && dlg.lines[lineIdx];
   if (!ln) return;
-  stopSpeech();
+  stopSpeech(false);
   dialogueDramaState = { stepKey, lineIdx, playing: false };
   render();
   speakText(`${ln.speaker}講：${ln.text}`, ln.pitch || 1.0, () => {
@@ -431,18 +599,15 @@ function speakDialogueLine(stepKey, lineIdx) {
 function playDialogueDrama(stepKey) {
   const dlg = getDialogue(stepKey);
   if (!dlg || !dlg.lines.length) return;
-  if (!('speechSynthesis' in window)) {
-    showToast('你的瀏覽器暫不支援語音播放，可點「下一句」閱讀對話！', 'error');
-    return;
-  }
-  stopSpeech();
+  stopSpeech(false);
   dialogueDramaState = { stepKey, lineIdx: 0, playing: true };
-  showToast('🎬 正在播放歷史人物廣播劇（按「⏹️ 停播」可隨時暫停）', 'primary');
+  showToast('🎬 正在播放歷史人物廣播劇（頂部可隨時停止）', 'primary');
 
   const playNext = (idx) => {
     if (!dialogueDramaState.playing || dialogueDramaState.stepKey !== stepKey) return;
     if (idx >= dlg.lines.length) {
       dialogueDramaState = { stepKey: null, lineIdx: -1, playing: false };
+      updateSpeechStrip(false);
       if (!state.dialogueDone) state.dialogueDone = {};
       if (!state.dialogueDone[stepKey]) {
         state.dialogueDone[stepKey] = true;
@@ -457,14 +622,20 @@ function playDialogueDrama(stepKey) {
     const ln = dlg.lines[idx];
     speakText(`${ln.speaker}：${ln.text}`, ln.pitch || 1.0, (ok) => {
       if (ok && dialogueDramaState.playing && dialogueDramaState.stepKey === stepKey) {
-        setTimeout(() => playNext(idx + 1), 220);
+        setTimeout(() => playNext(idx + 1), 160);
       } else {
         dialogueDramaState = { stepKey: null, lineIdx: -1, playing: false };
+        updateSpeechStrip(false);
         if (currentTab === 'guide') render();
       }
     });
   };
   playNext(0);
+}
+
+function speakDailyQuote() {
+  const quoteIdx = new Date().getDate() % DAILY_QUOTES.length;
+  speakText(DAILY_QUOTES[quoteIdx]);
 }
 
 function speakGuidePoint(stageId, stepIdx, pointIdx) {
@@ -964,14 +1135,75 @@ function renderHeroGalleryModal() {
   `;
 }
 
+function renderStageLaunchModal() {
+  const s = STAGES.find(x => x.id === selectedMapStageId) || STAGES[0];
+  const stars = state.stageStars[s.id] || 0;
+  const best = state.stageBest[s.id];
+  const stepsDone = s.steps.filter((_, i) => state.guidedDone[`${s.id}_${i}`]).length;
+  const wrongCnt = getActiveWrongIds().filter(id => {
+    const q = findQuestionById(id);
+    return q && q.stage === s.id;
+  }).length;
+  const heroIds = ['kongzi', 'jingke', 'qinshihuang', 'xiangyu', 'hanxin', 'laozi'];
+  const hero = (typeof HERO_ROSTER !== 'undefined') ? HERO_ROSTER.find(h => h.id === heroIds[s.id - 1]) : null;
+
+  return `
+    <div class="modal-backdrop" onclick="if(event.target===this) closeAllModals()">
+      <div class="modal-panel stack-md animate-pop" role="dialog" aria-modal="true" aria-label="${escapeHtml(s.code)} ${escapeHtml(s.title)}">
+        <div class="row-between">
+          <div class="row-wrap">
+            <span class="tag btn-sky">${s.code}</span>
+            <span class="text-xs font-bold text-muted">${s.era}・課本 ${s.pages}</span>
+          </div>
+          <button onclick="closeAllModals()" class="btn btn-sm btn-subtle">✕ 關閉</button>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:14px;">
+          ${hero ? `<img src="${hero.img}" alt="${escapeHtml(hero.name)}" class="hero-card-img" />` : ''}
+          <div style="flex:1; min-width:0;">
+            <h2 class="text-lg font-extrabold" style="margin:0;">${escapeHtml(s.title)}</h2>
+            <div class="star-text font-bold ${stars > 0 ? 'text-warning' : 'text-muted'}" style="margin-top:4px;">${[1,2,3].map(n => n <= stars ? '★' : '☆').join('')}</div>
+          </div>
+        </div>
+
+        <p class="text-sm text-muted" style="margin:0;">${escapeHtml(s.summary)}</p>
+
+        <div class="subtle-box row-between text-xs" style="padding:11px 14px;">
+          <span>🧭 引導：<strong>${stepsDone}/${s.steps.length}</strong> 步</span>
+          <span>⚔️ 最高分：<strong>${best !== undefined ? best + '%' : '未測驗'}</strong></span>
+          <span class="${wrongCnt > 0 ? 'text-error font-bold' : 'text-success font-bold'}">${wrongCnt > 0 ? `🏥 錯題 ${wrongCnt} 條` : '✓ 無待修錯題'}</span>
+        </div>
+
+        <div class="stack-sm">
+          <button onclick="closeAllModals(); openGuide(${s.id}, ${stepsDone < s.steps.length ? stepsDone : 0});" class="btn btn-primary btn-lg btn-block">
+            🎭 ${stepsDone < s.steps.length ? '開始引導學習（看英雄人物對話！）' : '重溫引導與英雄對話'}
+          </button>
+          <div class="grid-2">
+            <button onclick="closeAllModals(); startStageQuiz(${s.id});" class="btn btn-sky btn-block">⚔️ 闖關測驗</button>
+            <button onclick="closeAllModals(); openFlashcardsForStage(${s.id});" class="btn btn-subtle btn-block">🃏 語音閃卡</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function submitCloudForm(e) {
   e.preventDefault();
-  connectCloudProfile(
-    document.getElementById('cloud-code-input').value,
-    document.getElementById('cloud-name-input').value,
-    document.getElementById('cloud-pin-input').value,
-    false
-  );
+  const code = document.getElementById('cloud-code-input').value;
+  const name = document.getElementById('cloud-name-input').value;
+  const pin = document.getElementById('cloud-pin-input').value;
+  if (!cloudStatus.enabled) {
+    const cleanCode = String(code || '').trim().toLowerCase().replace(/\s+/g, '-');
+    const cleanName = String(name || cleanCode).trim() || cleanCode;
+    if (!cleanCode) { showToast('請輸入學習代號（例如：ming）', 'error'); return; }
+    saveCloudCreds({ code: cleanCode, displayName: cleanName, pin: String(pin || '').trim() });
+    updateHud();
+    renderModal();
+    showToast(`💾 已在本機記住「${cleanName}」！設定 Supabase 後即自動開啟跨裝置同步`, 'success');
+    return;
+  }
+  connectCloudProfile(code, name, pin, false);
 }
 
 function logoutCloudProfile() {
@@ -994,6 +1226,11 @@ function copyShareUrl() {
 function renderModal() {
   const root = document.getElementById('modal-root');
   if (!activeModal) { root.innerHTML = ''; return; }
+
+  if (activeModal === 'stage') {
+    root.innerHTML = renderStageLaunchModal();
+    return;
+  }
 
   if (activeModal === 'heroes') {
     root.innerHTML = renderHeroGalleryModal();
@@ -1072,7 +1309,7 @@ function renderModal() {
                 <input id="cloud-pin-input" type="password" inputmode="numeric" maxlength="8" placeholder="可留空" value="${cloudCreds ? escapeHtml(cloudCreds.pin || '') : ''}" />
               </div>
             </div>
-            <button type="submit" ${!cloudStatus.enabled ? 'disabled' : ''} class="btn btn-primary btn-block">☁️ 登入並同步雲端進度</button>
+            <button type="submit" class="btn btn-primary btn-block">${cloudStatus.enabled ? '☁️ 登入並同步雲端進度' : '💾 先儲存學生代號（本機模式）'}</button>
           </form>
         ` : `
           <div class="stack-sm">
@@ -1237,7 +1474,7 @@ function renderToolsModal() {
             </div>
             <div class="row-wrap">
               <button onclick="speakText('秦滅六國次序口訣：喊趙薇去演戲，即係韓、趙、魏、楚、燕、齊！你一定記得實！')" class="btn btn-primary">🔊 試聽口訣朗讀</button>
-              <button onclick="stopSpeech()" class="btn btn-subtle">⏹️ 停止朗讀</button>
+              <button onclick="stopSpeech(true)" class="btn btn-subtle">⏹️ 停止朗讀</button>
             </div>
           </div>
         ` : toolsModalTab === 'reminder' ? `
@@ -1613,7 +1850,7 @@ function renderMapView() {
         </div>
         <div class="tint-warning row-between" style="padding:10px 14px; border-radius:12px;">
           <span class="text-xs font-bold">🌱 正向小語：${dailyQuote}</span>
-          <button onclick="speakText('${dailyQuote.replace(/'/g, '')}')" class="btn-speak">🔊 聽打氣</button>
+          <button onclick="speakDailyQuote()" class="btn-speak">🔊 聽打氣</button>
         </div>
       </section>
 
@@ -1627,8 +1864,8 @@ function renderMapView() {
           ${state.daily.chestClaimed ? `
             <span class="tag tint-success text-success">✓ 今日寶箱已領取！</span>
           ` : `
-            <button onclick="claimDailyChest()" ${allQuestsDone ? '' : 'disabled'} class="btn btn-sm ${allQuestsDone ? 'btn-primary' : 'btn-subtle'}">
-              ${allQuestsDone ? '🎉 領取今日寶箱 +50 XP' : '完成 3 項即可開箱'}
+            <button onclick="claimDailyChest()" class="btn btn-sm ${allQuestsDone ? 'btn-primary' : 'btn-subtle'}">
+              ${allQuestsDone ? '🎉 領取今日寶箱 +50 XP' : '🎁 查看開箱條件'}
             </button>
           `}
         </div>
@@ -1893,7 +2130,10 @@ function renderMapView() {
 
 function selectMapStage(id) {
   selectedMapStageId = id;
+  activeModal = 'stage';
+  playTone('good');
   render();
+  renderModal();
 }
 
 function toggleStudyDay(day) {
@@ -1953,7 +2193,7 @@ function renderGuideView() {
           </div>
           <div class="row-wrap">
             <button onclick="speakGuidePoint(${stage.id}, ${guideStepIdx}, 'all')" class="btn-speak">🔊 朗讀整頁重點</button>
-            <button onclick="stopSpeech()" class="btn btn-sm btn-subtle" title="停止朗讀">⏹️ 停讀</button>
+            <button onclick="stopSpeech(true)" class="btn btn-sm btn-subtle" title="停止朗讀">⏹️ 停讀</button>
             <button onclick="openToolsModal('speech')" class="btn btn-sm btn-subtle" title="切換廣東話／普通話及語速">⚙️ 語音</button>
             <button onclick="toggleMaskKeywords()" class="btn btn-sm ${maskKeywords ? 'btn-primary' : 'btn-subtle'}">
               ${maskKeywords ? '👁️ 遮蔽自測中' : '🙈 遮蔽關鍵詞'}
@@ -1997,7 +2237,7 @@ function renderGuideView() {
                 </div>
                 <div class="row-wrap">
                   ${isThisPlaying
-                    ? `<button onclick="stopSpeech()" class="btn btn-sm btn-error">⏹️ 停止播劇</button>`
+                    ? `<button onclick="stopSpeech(true)" class="btn btn-sm btn-error">⏹️ 停止播劇</button>`
                     : `<button onclick="playDialogueDrama('${stepKey}')" class="btn btn-sm btn-sky">🎬 語音播整場劇</button>`
                   }
                   <button onclick="openHeroGallery()" class="btn btn-sm btn-subtle">🦸 英雄圖鑑</button>
@@ -2144,7 +2384,12 @@ function selectGuideStep(idx) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function toggleMaskKeywords() { maskKeywords = !maskKeywords; render(); }
+function toggleMaskKeywords() {
+  maskKeywords = !maskKeywords;
+  playTone('good');
+  showToast(maskKeywords ? '🙈 已隱藏關鍵詞！點擊藍色虛線方塊即可揭曉自測' : '👁️ 已顯示全部關鍵詞', 'primary');
+  render();
+}
 
 function markGuideStepDone(stepKey) {
   const [sid] = stepKey.split('_').map(Number);
@@ -2849,7 +3094,7 @@ function renderMistakesView() {
           ${weakestStage ? `<div class="text-sm font-bold text-primary">📌 貼心診斷：目前最值得先攻克 <strong>${weakestStage.code}・${weakestStage.title}</strong>（${maxErr} 條錯題）</div>` : ''}
         </div>
         <div class="row-wrap">
-          <button onclick="startMistakeQuiz()" ${activeIds.length === 0 ? 'disabled' : ''} class="btn btn-primary btn-lg">🚑 開始錯題修復特訓 (${activeIds.length})</button>
+          <button onclick="startMistakeQuiz()" class="btn ${activeIds.length === 0 ? 'btn-subtle' : 'btn-primary'} btn-lg">🚑 開始錯題修復特訓 (${activeIds.length})</button>
           ${weakestStage ? `<button onclick="openGuide(${weakestStage.id}, 0)" class="btn btn-subtle btn-lg">重讀弱點關卡</button>` : ''}
         </div>
       </section>

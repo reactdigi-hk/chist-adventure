@@ -76,6 +76,17 @@
         </div>
       </div>
     </div>
+
+    <!-- Live Voice Read-Aloud Strip -->
+    <div id="speech-strip" class="speech-strip" style="display:none;">
+      <div class="container timer-strip-inner">
+        <div class="row-wrap" style="flex:1; min-width:0;">
+          <span class="font-extrabold text-sky">🔊 朗讀中</span>
+          <span id="speech-strip-text" class="text-xs text-muted" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:65vw;">正在準備語音...</span>
+        </div>
+        <button onclick="stopSpeech(true)" class="btn btn-sm btn-error">⏹️ 停止朗讀</button>
+      </div>
+    </div>
   </header>
 
   <main id="app-root" class="container app-main"></main>

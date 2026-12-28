@@ -9,6 +9,7 @@ const port = Number(process.env.PORT || 3000);
 
 const healthHandler = require(path.join(root, 'api/health.js'));
 const progressHandler = require(path.join(root, 'api/progress.js'));
+const ttsHandler = require(path.join(root, 'api/tts.js'));
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -31,6 +32,9 @@ function wrapRes(res) {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.end(JSON.stringify(obj));
   };
+  res.send = (buf) => {
+    res.end(buf);
+  };
   return res;
 }
 
@@ -41,6 +45,7 @@ const server = http.createServer(async (req, res) => {
 
   if (urlObj.pathname === '/api/health') return healthHandler(req, res);
   if (urlObj.pathname === '/api/progress') return progressHandler(req, res);
+  if (urlObj.pathname === '/api/tts') return ttsHandler(req, res);
 
   const relPath = urlObj.pathname === '/' ? '/index.html' : urlObj.pathname;
   const fullPath = path.join(root, path.normalize(relPath).replace(/^(\.\.[/\\])+/, ''));

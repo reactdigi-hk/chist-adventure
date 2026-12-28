@@ -51,12 +51,14 @@ console.log(`✓ Curriculum, ${data.HERO_ROSTER.length} superhero portraits & 15
 // 3. Validate Vercel Serverless APIs
 const healthHandler = require(path.join(root, 'api/health.js'));
 const progressHandler = require(path.join(root, 'api/progress.js'));
+const ttsHandler = require(path.join(root, 'api/tts.js'));
 
 function makeMockRes() {
   const out = { statusCode: 200, headers: {}, body: null };
   out.setHeader = (k, v) => { out.headers[k] = v; };
   out.status = (c) => { out.statusCode = c; return out; };
   out.json = (obj) => { out.body = obj; return out; };
+  out.send = (buf) => { out.body = buf; return out; };
   return out;
 }
 
@@ -76,6 +78,16 @@ await progressHandler({ method: 'GET', query: { code: 'ming' } }, resProgressNoE
 assert.strictEqual(resProgressNoEnv.statusCode, 503);
 assert.strictEqual(resProgressNoEnv.body.error, 'cloud_not_configured');
 console.log('✓ /api/progress graceful 503 when Supabase not configured OK');
+
+// Test /api/tts validation
+const resTtsMissing = makeMockRes();
+await ttsHandler({ method: 'GET', query: {} }, resTtsMissing);
+assert.strictEqual(resTtsMissing.statusCode, 400);
+assert.strictEqual(resTtsMissing.body.error, 'missing_text');
+const resTtsPost = makeMockRes();
+await ttsHandler({ method: 'POST', query: { text: '你好' } }, resTtsPost);
+assert.strictEqual(resTtsPost.statusCode, 405);
+console.log('✓ /api/tts parameter & method validation OK');
 
 // Test /api/health with env vars
 process.env.SUPABASE_URL = 'https://demo.supabase.co';
