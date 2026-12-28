@@ -17,7 +17,7 @@ console.log('✓ Frontend JS syntax (data.js, dialogues.js & app.js) OK');
 
 // 2. Validate curriculum & dialogue integrity
 const data = new Function(
-  dataJs + '\n' + dialoguesJs + '\nreturn { STAGES, FLASHCARDS, QUIZ_BANK, MATCH_ROUNDS, TIMELINE_ROUNDS, BADGES, STUDY_PLAN_7DAYS, STEP_DIALOGUES, HERO_ROSTER, SPEAKER_HERO_MAP };'
+  dataJs + '\n' + dialoguesJs + '\nreturn { STAGES, FLASHCARDS, QUIZ_BANK, MATCH_ROUNDS, TIMELINE_ROUNDS, BADGES, STUDY_PLAN_7DAYS, STEP_DIALOGUES, HERO_ROSTER, SPEAKER_HERO_MAP, VOICE_PROFILE_META };'
 )();
 assert.strictEqual(data.STAGES.length, 6, 'Expected 6 stages');
 assert.strictEqual(data.FLASHCARDS.length, 42, 'Expected 42 flashcards');
@@ -29,6 +29,7 @@ for (const q of data.QUIZ_BANK) {
 for (const h of data.HERO_ROSTER) {
   const rel = h.img.replace(/^\//, '');
   assert(fs.existsSync(path.join(root, rel)), `Missing hero image asset: ${rel}`);
+  assert(data.VOICE_PROFILE_META[h.voice], `Invalid hero voice profile for ${h.id}: ${h.voice}`);
 }
 let totalDialogueLines = 0;
 for (const s of data.STAGES) {
@@ -42,11 +43,12 @@ for (const s of data.STAGES) {
       assert.strictEqual(opens, closes, `Unbalanced cloze braces in dialogue ${key}: ${ln.text}`);
       const mapped = data.SPEAKER_HERO_MAP[ln.speaker];
       assert(mapped && fs.existsSync(path.join(root, mapped.img.replace(/^\//, ''))), `Missing mapped portrait for speaker ${ln.speaker}`);
+      assert(data.VOICE_PROFILE_META[mapped.voice], `Invalid speaker voice profile for ${ln.speaker}: ${mapped.voice}`);
       totalDialogueLines++;
     }
   });
 }
-console.log(`✓ Curriculum, ${data.HERO_ROSTER.length} superhero portraits & 15 character dialogues (${totalDialogueLines} lines) OK`);
+console.log(`✓ Curriculum, ${data.HERO_ROSTER.length} superhero portraits, hero male voices & 15 dialogues (${totalDialogueLines} lines) OK`);
 
 // 3. Validate Vercel Serverless APIs
 const healthHandler = require(path.join(root, 'api/health.js'));
@@ -79,7 +81,7 @@ assert.strictEqual(resProgressNoEnv.statusCode, 503);
 assert.strictEqual(resProgressNoEnv.body.error, 'cloud_not_configured');
 console.log('✓ /api/progress graceful 503 when Supabase not configured OK');
 
-// Test /api/tts validation
+// Test /api/tts validation & voice/rate profiles
 const resTtsMissing = makeMockRes();
 await ttsHandler({ method: 'GET', query: {} }, resTtsMissing);
 assert.strictEqual(resTtsMissing.statusCode, 400);
@@ -87,7 +89,14 @@ assert.strictEqual(resTtsMissing.body.error, 'missing_text');
 const resTtsPost = makeMockRes();
 await ttsHandler({ method: 'POST', query: { text: '你好' } }, resTtsPost);
 assert.strictEqual(resTtsPost.statusCode, 405);
-console.log('✓ /api/tts parameter & method validation OK');
+const hkEmp = ttsHandler.resolveVoiceProfile('zh-HK', 'emperor');
+assert.strictEqual(hkEmp.voice, 'zh-HK-WanLungNeural');
+assert.strictEqual(hkEmp.pitch, '-18Hz');
+const twWar = ttsHandler.resolveVoiceProfile('zh-TW', 'warlord');
+assert.strictEqual(twWar.voice, 'zh-CN-YunjianNeural');
+assert.strictEqual(ttsHandler.normalizeRate('1.6').ssml, '+60%');
+assert.strictEqual(ttsHandler.normalizeRate('1.8').ssml, '+80%');
+console.log('✓ /api/tts neural hero male voice profiles & fast rate validation OK');
 
 // Test /api/health with env vars
 process.env.SUPABASE_URL = 'https://demo.supabase.co';

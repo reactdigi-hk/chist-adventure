@@ -174,12 +174,22 @@ function setFontSize(size) {
   showToast(`已切換至「${label}」`, 'primary');
 }
 
+const SPEECH_RATE_STEPS = [0.9, 1.2, 1.4, 1.6, 1.8];
+
 function loadSpeechPrefs() {
   try {
     const raw = localStorage.getItem(SPEECH_PREFS_KEY);
-    return raw ? { lang: 'zh-HK', rate: 0.95, autoRead: false, ...JSON.parse(raw) } : { lang: 'zh-HK', rate: 0.95, autoRead: false };
+    if (!raw) return { lang: 'zh-HK', rate: 1.2, voice: 'narrator', autoRead: false, v: 2 };
+    const parsed = JSON.parse(raw);
+    const merged = { lang: 'zh-HK', rate: 1.2, voice: 'narrator', autoRead: false, ...parsed };
+    if (!parsed.v || parsed.v < 2) {
+      if (!parsed.rate || Number(parsed.rate) <= 1.0) merged.rate = 1.2;
+      merged.v = 2;
+      localStorage.setItem(SPEECH_PREFS_KEY, JSON.stringify(merged));
+    }
+    return merged;
   } catch (e) {
-    return { lang: 'zh-HK', rate: 0.95, autoRead: false };
+    return { lang: 'zh-HK', rate: 1.2, voice: 'narrator', autoRead: false, v: 2 };
   }
 }
 
@@ -311,18 +321,35 @@ function cleanForSpeech(raw) {
     .trim();
 }
 
-function pickBestVoice(targetLang) {
+function getVoiceMeta(voiceKey) {
+  const key = voiceKey || speechPrefs.voice || 'narrator';
+  if (typeof VOICE_PROFILE_META !== 'undefined' && VOICE_PROFILE_META[key]) {
+    return VOICE_PROFILE_META[key];
+  }
+  return { id: 'narrator', icon: '🎙️', label: '中史男聲旁白', desc: '清晰有力', webPitch: 0.92 };
+}
+
+function pickBestVoice(targetLang, voiceKey = 'narrator') {
   if (!('speechSynthesis' in window)) return null;
   const voices = window.speechSynthesis.getVoices() || [];
   if (!voices.length) return null;
-  const exact = voices.find(v => v.lang && v.lang.toLowerCase().replace('_', '-') === targetLang.toLowerCase());
-  if (exact) return exact;
-  if (targetLang === 'zh-HK') {
-    return voices.find(v => /cantonese|zh-hk|zh_hk|yue/i.test(`${v.name} ${v.lang}`)) ||
-           voices.find(v => /^zh/i.test(v.lang)) || null;
+  const wantMale = voiceKey !== 'youth';
+  const maleRe = /wanlung|danny|yunjian|yunyang|yunjhe|yunxi|kangkang|male|man|男/i;
+  const hkRe = /cantonese|zh-hk|zh_hk|yue/i;
+  const zhRe = /^zh/i;
+
+  const pool = targetLang === 'zh-HK'
+    ? voices.filter(v => hkRe.test(`${v.name} ${v.lang}`))
+    : voices.filter(v => /zh-tw|zh-cn|mandarin|putonghua/i.test(`${v.name} ${v.lang}`));
+
+  if (wantMale) {
+    const maleInPool = pool.find(v => maleRe.test(v.name));
+    if (maleInPool) return maleInPool;
+    const anyZhMale = voices.find(v => zhRe.test(v.lang) && maleRe.test(v.name));
+    if (anyZhMale) return anyZhMale;
   }
-  return voices.find(v => /zh-tw|zh-cn|mandarin|putonghua/i.test(`${v.name} ${v.lang}`)) ||
-         voices.find(v => /^zh/i.test(v.lang)) || null;
+  if (pool.length) return pool[0];
+  return voices.find(v => zhRe.test(v.lang)) || null;
 }
 
 const ttsAudio = typeof Audio !== 'undefined' ? new Audio() : null;
@@ -340,18 +367,22 @@ function clearTtsLoadTimer() {
   }
 }
 
-function updateSpeechStrip(visible, snippet = '') {
+function updateSpeechStrip(visible, snippet = '', voiceBadge = '') {
   const strip = document.getElementById('speech-strip');
+  const voiceEl = document.getElementById('speech-strip-voice');
   const txt = document.getElementById('speech-strip-text');
+  const speedBtn = document.getElementById('speech-strip-speed');
   if (!strip) return;
   strip.style.display = visible ? 'block' : 'none';
+  if (voiceEl && voiceBadge) voiceEl.textContent = voiceBadge;
+  if (speedBtn) speedBtn.textContent = `⚡ ${speechPrefs.rate}x`;
   if (txt && snippet) {
     const langTag = speechPrefs.lang === 'zh-HK' ? '廣東話' : '普通話';
     txt.textContent = `（${langTag}）${snippet}`;
   }
 }
 
-function splitSpeechChunks(text, maxLen = 135) {
+function splitSpeechChunks(text, maxLen = 155) {
   const cleaned = cleanForSpeech(text);
   if (!cleaned) return [];
   const rawParts = cleaned.split(/(?<=[。！？；\n])/).map(s => s.trim()).filter(Boolean);
@@ -400,21 +431,21 @@ function stopSpeech(showNotice = false) {
   if (showNotice) showToast('⏹️ 已停止語音朗讀', 'primary');
 }
 
-function speakChunkWebSpeech(chunk, pitch, token, done) {
+function speakChunkWebSpeech(chunk, voiceOpts, token, done) {
   if (!('speechSynthesis' in window)) { done(false); return; }
   const runSpeak = () => {
     if (token !== speechRunToken) { done(false); return; }
     try { window.speechSynthesis.resume(); } catch (e) {}
     const utter = new SpeechSynthesisUtterance(chunk);
-    const voice = pickBestVoice(speechPrefs.lang);
+    const voice = pickBestVoice(speechPrefs.lang, voiceOpts.voice);
     if (voice) {
       utter.voice = voice;
       utter.lang = voice.lang;
     } else {
       utter.lang = speechPrefs.lang;
     }
-    utter.rate = speechPrefs.rate;
-    utter.pitch = pitch;
+    utter.rate = Math.min(2.0, Math.max(0.75, speechPrefs.rate));
+    utter.pitch = voiceOpts.pitch;
     window.__activeUtterance = utter;
 
     let finished = false;
@@ -441,16 +472,16 @@ function speakChunkWebSpeech(chunk, pitch, token, done) {
   }
 }
 
-function speakChunkHybrid(chunk, pitch, token, done) {
+function speakChunkHybrid(chunk, voiceOpts, token, done) {
   if (token !== speechRunToken) { done(false); return; }
-  updateSpeechStrip(true, chunk);
+  updateSpeechStrip(true, chunk, voiceOpts.badge);
 
   if (!ttsAudio) {
-    speakChunkWebSpeech(chunk, pitch, token, done);
+    speakChunkWebSpeech(chunk, voiceOpts, token, done);
     return;
   }
 
-  const url = `/api/tts?lang=${encodeURIComponent(speechPrefs.lang)}&text=${encodeURIComponent(chunk)}`;
+  const url = `/api/tts?lang=${encodeURIComponent(speechPrefs.lang)}&voice=${encodeURIComponent(voiceOpts.voice)}&rate=${encodeURIComponent(speechPrefs.rate)}&text=${encodeURIComponent(chunk)}`;
   let settled = false;
   const fallback = () => {
     if (settled) return;
@@ -461,13 +492,13 @@ function speakChunkHybrid(chunk, pitch, token, done) {
     ttsAudio.onerror = null;
     try { ttsAudio.pause(); } catch (e) {}
     if (token !== speechRunToken) { done(false); return; }
-    speakChunkWebSpeech(chunk, pitch, token, done);
+    speakChunkWebSpeech(chunk, voiceOpts, token, done);
   };
 
   clearTtsLoadTimer();
   ttsLoadTimer = setTimeout(() => {
     if (!settled && ttsAudio.paused) fallback();
-  }, 8000);
+  }, 8500);
 
   ttsAudio.onplaying = () => {
     clearTtsLoadTimer();
@@ -480,8 +511,9 @@ function speakChunkHybrid(chunk, pitch, token, done) {
   };
   ttsAudio.onerror = fallback;
   ttsAudio.src = url;
+  // Server-side Edge Neural TTS natively synthesizes at speechPrefs.rate (clear fast speech without pitch distortion)
   try {
-    ttsAudio.playbackRate = Math.min(1.4, Math.max(0.75, speechPrefs.rate));
+    ttsAudio.playbackRate = 1.0;
   } catch (e) {}
 
   const playPromise = ttsAudio.play();
@@ -490,12 +522,24 @@ function speakChunkHybrid(chunk, pitch, token, done) {
   }
 }
 
-function speakText(rawText, pitch = 1.0, onDone = null) {
-  const chunks = splitSpeechChunks(rawText, 135);
+function speakText(rawText, optsOrPitch = null, onDone = null) {
+  const chunks = splitSpeechChunks(rawText, 155);
   if (!chunks.length) { if (onDone) onDone(true); return; }
+
+  const opts = (optsOrPitch && typeof optsOrPitch === 'object') ? optsOrPitch : {};
+  const voiceKey = opts.voice || speechPrefs.voice || 'narrator';
+  const meta = getVoiceMeta(voiceKey);
+  const pitch = typeof opts.pitch === 'number'
+    ? opts.pitch
+    : (typeof optsOrPitch === 'number' ? optsOrPitch : meta.webPitch);
+  const badge = opts.speaker
+    ? `${meta.icon} ${opts.speaker}（${meta.label}）`
+    : `${meta.icon} ${meta.label}`;
+  const voiceOpts = { voice: voiceKey, pitch, badge };
 
   // Cancel any previous playback without resetting dialogueDramaState if called from drama
   speechRunToken++;
+  clearTtsLoadTimer();
   const token = speechRunToken;
   if (ttsAudio) {
     try { ttsAudio.pause(); } catch (e) {}
@@ -522,7 +566,7 @@ function speakText(rawText, pitch = 1.0, onDone = null) {
       if (onDone) onDone(true);
       return;
     }
-    speakChunkHybrid(chunks[i], pitch, token, (ok) => {
+    speakChunkHybrid(chunks[i], voiceOpts, token, (ok) => {
       if (token !== speechRunToken) return;
       if (ok) {
         playIdx(i + 1);
@@ -585,10 +629,11 @@ function speakDialogueLine(stepKey, lineIdx) {
   const dlg = getDialogue(stepKey);
   const ln = dlg && dlg.lines[lineIdx];
   if (!ln) return;
+  const hero = getSpeakerHero(ln.speaker);
   stopSpeech(false);
   dialogueDramaState = { stepKey, lineIdx, playing: false };
   render();
-  speakText(`${ln.speaker}講：${ln.text}`, ln.pitch || 1.0, () => {
+  speakText(ln.text, { voice: hero.voice || 'general', speaker: ln.speaker }, () => {
     if (dialogueDramaState.stepKey === stepKey && dialogueDramaState.lineIdx === lineIdx && !dialogueDramaState.playing) {
       dialogueDramaState = { stepKey: null, lineIdx: -1, playing: false };
       if (currentTab === 'guide') render();
@@ -601,7 +646,7 @@ function playDialogueDrama(stepKey) {
   if (!dlg || !dlg.lines.length) return;
   stopSpeech(false);
   dialogueDramaState = { stepKey, lineIdx: 0, playing: true };
-  showToast('🎬 正在播放歷史人物廣播劇（頂部可隨時停止）', 'primary');
+  showToast('🎬 正在以多位中史英雄聲線播放廣播劇！（頂部可一鍵加速或停止）', 'primary');
 
   const playNext = (idx) => {
     if (!dialogueDramaState.playing || dialogueDramaState.stepKey !== stepKey) return;
@@ -620,9 +665,10 @@ function playDialogueDrama(stepKey) {
     dialogueDramaState = { stepKey, lineIdx: idx, playing: true };
     if (currentTab === 'guide') render();
     const ln = dlg.lines[idx];
-    speakText(`${ln.speaker}：${ln.text}`, ln.pitch || 1.0, (ok) => {
+    const hero = getSpeakerHero(ln.speaker);
+    speakText(ln.text, { voice: hero.voice || 'general', speaker: ln.speaker }, (ok) => {
       if (ok && dialogueDramaState.playing && dialogueDramaState.stepKey === stepKey) {
-        setTimeout(() => playNext(idx + 1), 160);
+        setTimeout(() => playNext(idx + 1), 120);
       } else {
         dialogueDramaState = { stepKey: null, lineIdx: -1, playing: false };
         updateSpeechStrip(false);
@@ -689,13 +735,39 @@ function setSpeechLang(lang) {
   speechPrefs.lang = lang;
   saveSpeechPrefs();
   renderModal();
-  speakText(lang === 'zh-HK' ? '你好！依家會用廣東話陪你溫習中史，加油！' : '你好！現在會用普通話陪你溫習中史，加油！');
+  speakText(lang === 'zh-HK' ? '你好！依家會用香港中史英雄男聲陪你溫習，加油！' : '你好！現在會用普通話中史英雄男聲陪你溫習，加油！');
 }
 
-function setSpeechRate(rate) {
+function setSpeechRate(rate, silent = false) {
   speechPrefs.rate = Number(rate);
   saveSpeechPrefs();
+  const speedBtn = document.getElementById('speech-strip-speed');
+  if (speedBtn) speedBtn.textContent = `⚡ ${speechPrefs.rate}x`;
+  if (activeModal === 'tools') renderModal();
+  if (currentTab === 'guide') render();
+  if (!silent) showToast(`⚡ 語速已調至 ${speechPrefs.rate}x`, 'primary');
+}
+
+function cycleSpeechRate() {
+  const idx = SPEECH_RATE_STEPS.findIndex(r => Math.abs(r - Number(speechPrefs.rate)) < 0.06);
+  const nextRate = SPEECH_RATE_STEPS[(idx + 1) % SPEECH_RATE_STEPS.length];
+  setSpeechRate(nextRate, false);
+}
+
+function setSpeechVoice(voiceKey) {
+  speechPrefs.voice = voiceKey;
+  saveSpeechPrefs();
   renderModal();
+  const meta = getVoiceMeta(voiceKey);
+  const sampleMap = {
+    emperor:  '朕統一六國，書同文、車同軌！今日陪你極速記熟大秦中史！',
+    warlord:  '力拔山兮氣蓋世！鉅鹿之戰破釜沉舟，跟我一齊熱血衝關！',
+    sage:     '有教無類，溫故而知新！每日十五分鐘，中史要點自然融會貫通。',
+    general:  '背水一戰，出奇制勝！讓我幫你將每個考試重點牢牢刻入腦海！',
+    leader:   '哈哈！從善如流、廣納賢才，今日溫習輕鬆過關無難度！',
+    narrator: '歡迎嚟到中史大冒險！英雄男聲陪你輕鬆記熟所有重點！'
+  };
+  speakText(sampleMap[voiceKey] || sampleMap.narrator, { voice: voiceKey });
 }
 
 function toggleAutoRead() {
@@ -1086,13 +1158,16 @@ function getSpeakerHero(speaker) {
   if (typeof SPEAKER_HERO_MAP !== 'undefined' && SPEAKER_HERO_MAP[speaker]) {
     return SPEAKER_HERO_MAP[speaker];
   }
-  return { img: '/assets/heroes/xiaoshi.webp', codename: '歷史英雄', heroId: 'xiaoshi' };
+  return { img: '/assets/heroes/xiaoshi.webp', codename: '歷史英雄', heroId: 'xiaoshi', voice: 'general', voiceLabel: '⚔️ 熱血名將男聲' };
 }
 
 function speakHeroHook(heroId) {
   const h = (typeof HERO_ROSTER !== 'undefined') ? HERO_ROSTER.find(x => x.id === heroId) : null;
   if (!h) return;
-  speakText(`${h.name}，稱號${h.codename}。超能力：${h.power}。記憶要點：${h.memoryHook}`);
+  speakText(`我係${h.name}，${h.codename}！${h.memoryHook}`, {
+    voice: h.voice || 'general',
+    speaker: h.name
+  });
 }
 
 function renderHeroGalleryModal() {
@@ -1105,12 +1180,12 @@ function renderHeroGalleryModal() {
       <div class="modal-panel stack-md animate-pop" role="dialog" aria-modal="true" aria-label="中史超能英雄圖鑑">
         <div class="row-between">
           <div>
-            <div class="text-xs font-extrabold text-sky">🦸 超級英雄 × 中國歷史・視覺記憶圖鑑</div>
+            <div class="text-xs font-extrabold text-sky">🦸 超級英雄 × 中國歷史・專屬英雄聲線圖鑑</div>
             <h2 class="text-lg font-extrabold" style="margin:2px 0 0;">10 位中史超能英雄檔案</h2>
           </div>
           <button onclick="closeAllModals()" class="btn btn-sm btn-subtle">✕ 關閉</button>
         </div>
-        <p class="text-xs text-muted" style="margin:0;">記住每位英雄嘅造型同「必殺記憶招式」，考試見到人名就會即刻浮現畫面！</p>
+        <p class="text-xs text-muted" style="margin:0;">每位英雄都有專屬中史聲調！點擊「🔊 聽英雄原聲」即時試聽不同男聲演繹要點！</p>
         <div class="hero-card-grid">
           ${ordered.map(h => `
             <article class="hero-card ${h.id === heroFocusId ? 'focused' : ''}">
@@ -1119,12 +1194,12 @@ function renderHeroGalleryModal() {
                 <div style="min-width:0; flex:1;">
                   <div class="text-base font-extrabold">${escapeHtml(h.name)}</div>
                   <span class="hero-code-pill">${escapeHtml(h.codename)}</span>
-                  <div class="text-xs text-sky font-bold" style="margin-top:4px;">⚡ ${escapeHtml(h.power)}</div>
+                  <div class="text-xs text-sky font-bold" style="margin-top:4px;">${escapeHtml(h.voiceLabel || '⚔️ 英雄男聲')}・⚡ ${escapeHtml(h.power)}</div>
                 </div>
               </div>
               <div class="text-xs text-muted" style="line-height:1.55;">${escapeHtml(h.memoryHook)}</div>
               <div class="row-between" style="margin-top:auto;">
-                <button onclick="speakHeroHook('${h.id}')" class="btn-speak">🔊 聽英雄要點</button>
+                <button onclick="speakHeroHook('${h.id}')" class="btn-speak">🔊 聽英雄原聲</button>
                 <button onclick="closeAllModals(); openGuide(${h.stage}, 0);" class="btn btn-sm btn-primary">去第${h.stage}關 →</button>
               </div>
             </article>
@@ -1444,36 +1519,58 @@ function renderToolsModal() {
         ` : toolsModalTab === 'speech' ? `
           <div class="stack-md">
             <div class="subtle-box card-pad stack-sm">
-              <div class="text-sm font-extrabold">朗讀語言（免費內置真人語音）</div>
+              <div class="text-sm font-extrabold">朗讀語言（真人神經網絡英雄男聲）</div>
               <div class="grid-2">
-                <button onclick="setSpeechLang('zh-HK')" class="btn ${speechPrefs.lang === 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">🇭🇰 廣東話（香港・推薦）</button>
-                <button onclick="setSpeechLang('zh-TW')" class="btn ${speechPrefs.lang !== 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">🇹🇼 普通話 / 國語</button>
+                <button onclick="setSpeechLang('zh-HK')" class="btn ${speechPrefs.lang === 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">🇭🇰 廣東話男聲（推薦）</button>
+                <button onclick="setSpeechLang('zh-TW')" class="btn ${speechPrefs.lang !== 'zh-HK' ? 'btn-primary' : 'btn-subtle'}">🇹🇼 普通話多男聲</button>
               </div>
             </div>
             <div class="subtle-box card-pad stack-sm">
-              <div class="text-sm font-extrabold">朗讀語速（目前 ${speechPrefs.rate}x）</div>
-              <div class="grid-btn-3">
-                <button onclick="setSpeechRate(0.82)" class="btn btn-sm ${speechPrefs.rate < 0.9 ? 'btn-primary' : 'btn-subtle'}">🐢 慢速細聽</button>
-                <button onclick="setSpeechRate(0.95)" class="btn btn-sm ${speechPrefs.rate >= 0.9 && speechPrefs.rate <= 1.05 ? 'btn-primary' : 'btn-subtle'}">👍 舒適正常</button>
-                <button onclick="setSpeechRate(1.15)" class="btn btn-sm ${speechPrefs.rate > 1.05 ? 'btn-primary' : 'btn-subtle'}">🐇 快速複習</button>
+              <div class="text-sm font-extrabold">⚡ 朗讀語速（目前 ${speechPrefs.rate}x・支援極速溫習）</div>
+              <div class="row-wrap">
+                ${[
+                  { r: 0.9, label: '🐢 0.9x 細聽' },
+                  { r: 1.2, label: '🚶 1.2x 輕快' },
+                  { r: 1.4, label: '🐇 1.4x 爽快' },
+                  { r: 1.6, label: '⚡ 1.6x 極速' },
+                  { r: 1.8, label: '🚀 1.8x 閃電' }
+                ].map(sp => `
+                  <button onclick="setSpeechRate(${sp.r})" class="btn btn-sm ${Math.abs(Number(speechPrefs.rate) - sp.r) < 0.06 ? 'btn-primary' : 'btn-subtle'}" style="flex:1; min-width:96px;">${sp.label}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="subtle-box card-pad stack-sm">
+              <div class="text-sm font-extrabold">🎭 中史英雄男聲聲線（點擊即切換＋試聽）</div>
+              <p class="text-xs text-muted" style="margin:0;">小劇場會自動配對秦始皇、項羽、孔子、韓信等不同英雄男聲；這裡可自選日常朗讀重點／閃卡／題目嘅主角男聲：</p>
+              <div class="grid-2">
+                ${['narrator', 'emperor', 'warlord', 'sage', 'general', 'leader'].map(vk => {
+                  const m = getVoiceMeta(vk);
+                  const active = (speechPrefs.voice || 'narrator') === vk;
+                  return `
+                    <button onclick="setSpeechVoice('${vk}')" class="btn btn-sm ${active ? 'btn-primary' : 'btn-subtle'}" style="flex-direction:column; align-items:flex-start; padding:10px 12px; text-align:left;">
+                      <span class="font-extrabold">${m.icon} ${m.label}</span>
+                      <span class="text-xs" style="opacity:0.85;">${m.desc}</span>
+                    </button>
+                  `;
+                }).join('')}
               </div>
             </div>
             <div class="subtle-box card-pad row-between">
               <div>
                 <div class="text-sm font-bold">閃卡翻面自動朗讀答案</div>
-                <div class="text-xs text-muted">開啟後，每次翻開閃卡都會自動讀出標準答案幫手入腦</div>
+                <div class="text-xs text-muted">開啟後，每次翻開閃卡都會自動用英雄男聲讀出標準答案</div>
               </div>
               <button onclick="toggleAutoRead()" class="btn btn-sm ${speechPrefs.autoRead ? 'btn-success' : 'btn-subtle'}">${speechPrefs.autoRead ? '✓ 已開啟' : '已關閉'}</button>
             </div>
             <div class="subtle-box card-pad row-between">
               <div>
                 <div class="text-sm font-bold">答題慶祝音效</div>
-                <div class="text-xs text-muted">答對、升級與計時完成時的溫柔提示音</div>
+                <div class="text-xs text-muted">答對、升級與計時完成時的提示音</div>
               </div>
               <button onclick="toggleSound()" class="btn btn-sm ${state.soundOn ? 'btn-success' : 'btn-subtle'}">${state.soundOn ? '🔊 開啟中' : '🔇 靜音'}</button>
             </div>
             <div class="row-wrap">
-              <button onclick="speakText('秦滅六國次序口訣：喊趙薇去演戲，即係韓、趙、魏、楚、燕、齊！你一定記得實！')" class="btn btn-primary">🔊 試聽口訣朗讀</button>
+              <button onclick="speakText('秦滅六國次序口訣：喊趙薇去演戲，即係韓、趙、魏、楚、燕、齊！你一定記得實！', { voice: 'emperor', speaker: '秦始皇' })" class="btn btn-primary">👑 試聽秦始皇口訣</button>
               <button onclick="stopSpeech(true)" class="btn btn-subtle">⏹️ 停止朗讀</button>
             </div>
           </div>
@@ -2238,8 +2335,9 @@ function renderGuideView() {
                 <div class="row-wrap">
                   ${isThisPlaying
                     ? `<button onclick="stopSpeech(true)" class="btn btn-sm btn-error">⏹️ 停止播劇</button>`
-                    : `<button onclick="playDialogueDrama('${stepKey}')" class="btn btn-sm btn-sky">🎬 語音播整場劇</button>`
+                    : `<button onclick="playDialogueDrama('${stepKey}')" class="btn btn-sm btn-sky">🎬 多聲線播整場劇</button>`
                   }
+                  <button onclick="cycleSpeechRate()" class="btn btn-sm btn-subtle" title="一鍵切換語速（0.9x 至 1.8x）">⚡ ${speechPrefs.rate}x</button>
                   <button onclick="openHeroGallery()" class="btn btn-sm btn-subtle">🦸 英雄圖鑑</button>
                   ${!allShown ? `<button onclick="expandAllDialogue('${stepKey}')" class="btn btn-sm btn-subtle">展開全部 (${totalLines}句)</button>` : ''}
                 </div>
@@ -2260,11 +2358,11 @@ function renderGuideView() {
                         <div class="chat-speaker-meta">
                           <strong class="${ln.side === 'right' ? 'text-primary' : 'text-sky'}">${escapeHtml(ln.speaker)}</strong>
                           <span class="hero-code-pill">⚡ ${escapeHtml(hero.codename)}</span>
-                          <span class="text-muted">${escapeHtml(ln.role)}</span>
+                          <span class="text-xs font-bold text-muted">${escapeHtml(hero.voiceLabel || '')}</span>
                         </div>
                         <div class="chat-bubble ${speakingNow ? 'speaking-now' : ''}">
                           <div style="flex:1; min-width:0;">${formatClozeText(ln.text)}</div>
-                          <button onclick="speakDialogueLine('${stepKey}', ${li})" class="btn-speak" title="朗讀這一句">🔊</button>
+                          <button onclick="speakDialogueLine('${stepKey}', ${li})" class="btn-speak" title="以 ${escapeHtml(ln.speaker)} 專屬聲線朗讀">🔊</button>
                         </div>
                       </div>
                     </div>

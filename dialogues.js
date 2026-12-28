@@ -1,6 +1,16 @@
 // 中史大冒險：超級英雄漫畫風歷史人物圖鑑 ＋ 15 場歷史人物穿越對話小劇場
 // 每位歷史人物搭配原創超級英雄漫畫頭像與超能力記憶點，大大加深小朋友的視覺記憶！
 
+const VOICE_PROFILE_META = {
+  emperor:  { id: 'emperor',  icon: '👑', label: '霸氣帝王男聲', desc: '低沉渾厚・帝王威嚴', webPitch: 0.72 },
+  warlord:  { id: 'warlord',  icon: '⚡', label: '雷霆霸王男聲', desc: '剛猛雄壯・充滿力量', webPitch: 0.78 },
+  sage:     { id: 'sage',     icon: '📜', label: '儒雅宗師男聲', desc: '沉穩溫厚・師者風範', webPitch: 0.85 },
+  general:  { id: 'general',  icon: '⚔️', label: '熱血名將男聲', desc: '英氣果敢・英雄豪情', webPitch: 0.90 },
+  leader:   { id: 'leader',   icon: '🔥', label: '機智領袖男聲', desc: '爽朗豁達・領袖魅力', webPitch: 0.96 },
+  narrator: { id: 'narrator', icon: '🎙️', label: '中史男聲旁白', desc: '清晰有力・標準香港男聲', webPitch: 0.92 },
+  youth:    { id: 'youth',    icon: '🦉', label: '少年拍檔聲',   desc: '活潑靈動・對比鮮明', webPitch: 1.12 }
+};
+
 const HERO_ROSTER = [
   {
     id: 'xiaoshi',
@@ -8,6 +18,8 @@ const HERO_ROSTER = [
     codename: '時空偵察貓頭鷹',
     img: '/assets/heroes/xiaoshi.webp',
     stage: 1,
+    voice: 'youth',
+    voiceLabel: '🦉 少年拍檔聲',
     power: '全息卷軸穿越',
     memoryHook: '帶你穿越春秋戰國、大秦與兩漢，用口訣同對話將 22 頁中史一次過印入腦海！'
   },
@@ -17,6 +29,8 @@ const HERO_ROSTER = [
     codename: '仁義光盾導師',
     img: '/assets/heroes/kongzi.webp',
     stage: 2,
+    voice: 'sage',
+    voiceLabel: '📜 儒雅宗師男聲',
     power: '仁禮能量光盾',
     memoryHook: '春秋魯國人，主張「仁、義、禮」與重建封建禮制；創私學倡「有教無類」，尊稱「萬世師表」！'
   },
@@ -26,6 +40,8 @@ const HERO_ROSTER = [
     codename: '奇異道法宗師',
     img: '/assets/heroes/laozi.webp',
     stage: 1,
+    voice: 'sage',
+    voiceLabel: '📜 儒雅宗師男聲',
     power: '陰陽時空法環',
     memoryHook: '道家代表（老子、莊子），主張「道法自然、清靜無為」，反對爭奪與慾望！'
   },
@@ -35,6 +51,8 @@ const HERO_ROSTER = [
     codename: '鋼鐵機關和平俠',
     img: '/assets/heroes/mozi.webp',
     stage: 1,
+    voice: 'general',
+    voiceLabel: '⚔️ 熱血名將男聲',
     power: '和平機關核心',
     memoryHook: '墨家創始人，主張「兼愛、非攻」——平等博愛、互愛互利，反對殘害生命的攻伐兼併！'
   },
@@ -44,6 +62,8 @@ const HERO_ROSTER = [
     codename: '金刃復仇越王',
     img: '/assets/heroes/goujian.webp',
     stage: 2,
+    voice: 'general',
+    voiceLabel: '⚔️ 熱血名將男聲',
     power: '卧薪嘗膽意志刃',
     memoryHook: '敗於吳王夫差赴吳為臣三年；返越「卧薪嘗膽」，重用范蠡、文種廿年轉弱為強、滅吳稱霸！'
   },
@@ -53,6 +73,8 @@ const HERO_ROSTER = [
     codename: '暗影匕首特工',
     img: '/assets/heroes/jingke.webp',
     stage: 2,
+    voice: 'general',
+    voiceLabel: '⚔️ 熱血名將男聲',
     power: '卷軸光刃奇襲',
     memoryHook: '戰國衛國人，為報燕太子丹知遇之恩刺秦王，獻燕國地圖露出匕首——成語「圖窮匕見」！'
   },
@@ -62,6 +84,8 @@ const HERO_ROSTER = [
     codename: '大秦鋼鐵龍甲帝王',
     img: '/assets/heroes/qinshihuang.webp',
     stage: 3,
+    voice: 'emperor',
+    voiceLabel: '👑 霸氣帝王男聲',
     power: '大一統龍甲威勢',
     memoryHook: '「喊趙薇去演戲」前221年建立首個大一統王朝！設皇帝制（朕制詔）、三公九卿、郡縣制、半兩錢、小篆、靈渠與長城！'
   },
@@ -71,6 +95,8 @@ const HERO_ROSTER = [
     codename: '西楚雷霆霸王',
     img: '/assets/heroes/xiangyu.webp',
     stage: 4,
+    voice: 'warlord',
+    voiceLabel: '⚡ 雷霆霸王男聲',
     power: '雷電破軍霸王戟',
     memoryHook: '前207鉅鹿之戰以少勝多破秦主力；惜自負輕敵、不善用人，前202垓下「四面楚歌」、烏江自刎！'
   },
@@ -80,6 +106,8 @@ const HERO_ROSTER = [
     codename: '草根聯盟領袖',
     img: '/assets/heroes/liubang.webp',
     stage: 4,
+    voice: 'leader',
+    voiceLabel: '🔥 機智領袖男聲',
     power: '赤龍聚賢號召力',
     memoryHook: '平民小吏出身，前206先入咸陽受子嬰投降；廣納賢士從善如流，鴻溝和約「西屬漢東屬楚」，前202建立漢朝！'
   },
@@ -89,38 +117,40 @@ const HERO_ROSTER = [
     codename: '背水神算戰術師',
     img: '/assets/heroes/hanxin.webp',
     stage: 4,
+    voice: 'general',
+    voiceLabel: '⚔️ 熱血名將男聲',
     power: '全息兵法水浪陣',
     memoryHook: '漢軍王牌大將！在井陘之戰故意背水布陣激發士兵求生意志大破趙軍——成語「背水一戰」！'
   }
 ];
 
 const SPEAKER_HERO_MAP = {
-  '小史': { img: '/assets/heroes/xiaoshi.webp', codename: '時空偵察貓頭鷹', heroId: 'xiaoshi' },
-  '孟嘗君': { img: '/assets/heroes/hanxin.webp', codename: '四公子聯盟隊長', heroId: 'hanxin' },
-  '孔子': { img: '/assets/heroes/kongzi.webp', codename: '仁義光盾導師', heroId: 'kongzi' },
-  '老子': { img: '/assets/heroes/laozi.webp', codename: '奇異道法宗師', heroId: 'laozi' },
-  '墨子': { img: '/assets/heroes/mozi.webp', codename: '鋼鐵機關和平俠', heroId: 'mozi' },
-  '韓非': { img: '/assets/heroes/mozi.webp', codename: '法家鋼鐵判官', heroId: 'mozi' },
-  '荀子': { img: '/assets/heroes/kongzi.webp', codename: '稷下博學宗師', heroId: 'kongzi' },
-  '越王勾踐': { img: '/assets/heroes/goujian.webp', codename: '金刃復仇越王', heroId: 'goujian' },
-  '蘇秦': { img: '/assets/heroes/hanxin.webp', codename: '六國合縱外交俠', heroId: 'hanxin' },
-  '荊軻': { img: '/assets/heroes/jingke.webp', codename: '暗影匕首特工', heroId: 'jingke' },
-  '范雎': { img: '/assets/heroes/hanxin.webp', codename: '遠交近攻戰略師', heroId: 'hanxin' },
-  '秦始皇': { img: '/assets/heroes/qinshihuang.webp', codename: '大秦鋼鐵龍甲帝王', heroId: 'qinshihuang' },
-  '李斯': { img: '/assets/heroes/mozi.webp', codename: '統一大工程師', heroId: 'mozi' },
-  '陳勝': { img: '/assets/heroes/jingke.webp', codename: '大澤鄉起義先鋒', heroId: 'jingke' },
-  '正方辯手': { img: '/assets/heroes/liubang.webp', codename: '歷史正方代表', heroId: 'liubang' },
-  '反方辯手': { img: '/assets/heroes/xiangyu.webp', codename: '歷史反方代表', heroId: 'xiangyu' },
-  '項羽': { img: '/assets/heroes/xiangyu.webp', codename: '西楚雷霆霸王', heroId: 'xiangyu' },
-  '劉邦': { img: '/assets/heroes/liubang.webp', codename: '草根聯盟領袖', heroId: 'liubang' },
-  '韓信': { img: '/assets/heroes/hanxin.webp', codename: '背水神算戰術師', heroId: 'hanxin' },
-  '漢武帝': { img: '/assets/heroes/qinshihuang.webp', codename: '西漢星河雄主', heroId: 'qinshihuang' },
-  '董仲舒': { img: '/assets/heroes/kongzi.webp', codename: '獨尊儒術大軍師', heroId: 'kongzi' },
-  '霍去病': { img: '/assets/heroes/goujian.webp', codename: '閃電驃騎先鋒', heroId: 'goujian' },
-  '張騫': { img: '/assets/heroes/hanxin.webp', codename: '絲路星際探險家', heroId: 'hanxin' },
-  '光武帝劉秀': { img: '/assets/heroes/liubang.webp', codename: '洛陽中興之主', heroId: 'liubang' },
-  '太學生': { img: '/assets/heroes/kongzi.webp', codename: '正義太學俠士', heroId: 'kongzi' },
-  '張角': { img: '/assets/heroes/laozi.webp', codename: '黃巾雷電道師', heroId: 'laozi' }
+  '小史':       { img: '/assets/heroes/xiaoshi.webp',     codename: '時空偵察貓頭鷹', heroId: 'xiaoshi',     voice: 'youth',   voiceLabel: '🦉 少年拍檔聲' },
+  '孟嘗君':     { img: '/assets/heroes/hanxin.webp',      codename: '四公子聯盟隊長', heroId: 'hanxin',      voice: 'leader',  voiceLabel: '🔥 機智領袖男聲' },
+  '孔子':       { img: '/assets/heroes/kongzi.webp',      codename: '仁義光盾導師',   heroId: 'kongzi',      voice: 'sage',    voiceLabel: '📜 儒雅宗師男聲' },
+  '老子':       { img: '/assets/heroes/laozi.webp',       codename: '奇異道法宗師',   heroId: 'laozi',       voice: 'sage',    voiceLabel: '📜 儒雅宗師男聲' },
+  '墨子':       { img: '/assets/heroes/mozi.webp',        codename: '鋼鐵機關和平俠', heroId: 'mozi',        voice: 'general', voiceLabel: '⚔️ 熱血名將男聲' },
+  '韓非':       { img: '/assets/heroes/mozi.webp',        codename: '法家鋼鐵判官',   heroId: 'mozi',        voice: 'warlord', voiceLabel: '⚡ 雷霆霸王男聲' },
+  '荀子':       { img: '/assets/heroes/kongzi.webp',      codename: '稷下博學宗師',   heroId: 'kongzi',      voice: 'sage',    voiceLabel: '📜 儒雅宗師男聲' },
+  '越王勾踐':   { img: '/assets/heroes/goujian.webp',     codename: '金刃復仇越王',   heroId: 'goujian',     voice: 'general', voiceLabel: '⚔️ 熱血名將男聲' },
+  '蘇秦':       { img: '/assets/heroes/hanxin.webp',      codename: '六國合縱外交俠', heroId: 'hanxin',      voice: 'leader',  voiceLabel: '🔥 機智領袖男聲' },
+  '荊軻':       { img: '/assets/heroes/jingke.webp',      codename: '暗影匕首特工',   heroId: 'jingke',      voice: 'general', voiceLabel: '⚔️ 熱血名將男聲' },
+  '范雎':       { img: '/assets/heroes/hanxin.webp',      codename: '遠交近攻戰略師', heroId: 'hanxin',      voice: 'leader',  voiceLabel: '🔥 機智領袖男聲' },
+  '秦始皇':     { img: '/assets/heroes/qinshihuang.webp', codename: '大秦鋼鐵龍甲帝王', heroId: 'qinshihuang', voice: 'emperor', voiceLabel: '👑 霸氣帝王男聲' },
+  '李斯':       { img: '/assets/heroes/mozi.webp',        codename: '統一大工程師',   heroId: 'mozi',        voice: 'general', voiceLabel: '⚔️ 熱血名將男聲' },
+  '陳勝':       { img: '/assets/heroes/jingke.webp',      codename: '大澤鄉起義先鋒', heroId: 'jingke',      voice: 'warlord', voiceLabel: '⚡ 雷霆霸王男聲' },
+  '正方辯手':   { img: '/assets/heroes/liubang.webp',     codename: '歷史正方代表',   heroId: 'liubang',     voice: 'leader',  voiceLabel: '🔥 機智領袖男聲' },
+  '反方辯手':   { img: '/assets/heroes/xiangyu.webp',     codename: '歷史反方代表',   heroId: 'xiangyu',     voice: 'warlord', voiceLabel: '⚡ 雷霆霸王男聲' },
+  '項羽':       { img: '/assets/heroes/xiangyu.webp',     codename: '西楚雷霆霸王',   heroId: 'xiangyu',     voice: 'warlord', voiceLabel: '⚡ 雷霆霸王男聲' },
+  '劉邦':       { img: '/assets/heroes/liubang.webp',     codename: '草根聯盟領袖',   heroId: 'liubang',     voice: 'leader',  voiceLabel: '🔥 機智領袖男聲' },
+  '韓信':       { img: '/assets/heroes/hanxin.webp',      codename: '背水神算戰術師', heroId: 'hanxin',      voice: 'general', voiceLabel: '⚔️ 熱血名將男聲' },
+  '漢武帝':     { img: '/assets/heroes/qinshihuang.webp', codename: '西漢星河雄主',   heroId: 'qinshihuang', voice: 'emperor', voiceLabel: '👑 霸氣帝王男聲' },
+  '董仲舒':     { img: '/assets/heroes/kongzi.webp',      codename: '獨尊儒術大軍師', heroId: 'kongzi',      voice: 'sage',    voiceLabel: '📜 儒雅宗師男聲' },
+  '霍去病':     { img: '/assets/heroes/goujian.webp',     codename: '閃電驃騎先鋒',   heroId: 'goujian',     voice: 'general', voiceLabel: '⚔️ 熱血名將男聲' },
+  '張騫':       { img: '/assets/heroes/hanxin.webp',      codename: '絲路星際探險家', heroId: 'hanxin',      voice: 'leader',  voiceLabel: '🔥 機智領袖男聲' },
+  '光武帝劉秀': { img: '/assets/heroes/liubang.webp',     codename: '洛陽中興之主',   heroId: 'liubang',     voice: 'leader',  voiceLabel: '🔥 機智領袖男聲' },
+  '太學生':     { img: '/assets/heroes/kongzi.webp',      codename: '正義太學俠士',   heroId: 'kongzi',      voice: 'leader',  voiceLabel: '🔥 機智領袖男聲' },
+  '張角':       { img: '/assets/heroes/laozi.webp',       codename: '黃巾雷電道師',   heroId: 'laozi',       voice: 'warlord', voiceLabel: '⚡ 雷霆霸王男聲' }
 };
 
 const STEP_DIALOGUES = {
